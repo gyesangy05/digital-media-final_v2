@@ -13,3 +13,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# 가공 데이터 (2026 가로수는 공공누리 4유형 → 공개 배포 금지)
+data/work/

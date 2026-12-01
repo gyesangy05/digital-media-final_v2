@@ -1,6 +1,6 @@
 """서울 실시간 도시데이터(OA-21285) 인구 현황을 1회 수집해 data/citydata/YYYY-MM.csv 에 덧붙인다.
 
-- 한 번에 1장소만 호출 가능 → POI001~POI130 을 차례로 호출, 없는 코드는 건너뜀
+- 한 번에 1장소만 호출 가능 → POI001~POI160 을 차례로 호출, 없는 코드는 건너뜀
 - 키: 환경변수 SEOUL_KEY (GitHub Secrets). 저장소에 키를 넣지 않는다.
 """
 import csv, os, sys, time
@@ -42,7 +42,7 @@ def main():
         sys.exit("SEOUL_KEY 환경변수가 없습니다.")
     now = datetime.now(KST)
     rows = []
-    for i in range(1, 131):
+    for i in range(1, 161)  # 코드가 띄엄띄엄 130번을 넘음 (POI131 숭례문):
         row = fetch(key, f"POI{i:03d}")
         if row:
             rows.append({"collected_at": now.strftime("%Y-%m-%d %H:%M"), **row})

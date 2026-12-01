@@ -14,12 +14,16 @@ from fetch_seoul_api import fetch_all, key
 ROOT = Path(__file__).resolve().parents[1]
 MAX_DIST = 500
 
-k = key()
-relm = pd.DataFrame(fetch_all(k, "TbgisTrdarRelm", []))
-flp = pd.DataFrame(fetch_all(k, "VwsmTrdarFlpopQq", []))
-q = flp.STDR_YYQU_CD.max()
-flp = flp[flp.STDR_YYQU_CD == q][["TRDAR_CD", "TOT_FLPOP_CO"]]
-relm = relm.merge(flp, on="TRDAR_CD", how="inner")
+# 받은 상권·길단위인구는 data/work 에 저장해 재사용 (compare_alternates.py 와 공유, 새 분기를 받으려면 지울 것)
+cache = ROOT / "data/work/flpop_relm.csv"
+if not cache.exists():
+    k = key()
+    relm = pd.DataFrame(fetch_all(k, "TbgisTrdarRelm", []))
+    flp = pd.DataFrame(fetch_all(k, "VwsmTrdarFlpopQq", []))
+    flp = flp[flp.STDR_YYQU_CD == flp.STDR_YYQU_CD.max()][["TRDAR_CD", "STDR_YYQU_CD", "TOT_FLPOP_CO"]]
+    relm.merge(flp, on="TRDAR_CD", how="inner").to_csv(cache, index=False, encoding="utf-8-sig")
+relm = pd.read_csv(cache)
+q = relm.STDR_YYQU_CD.iat[0]
 relm["TOT_FLPOP_CO"] = relm.TOT_FLPOP_CO.astype(float)
 relm["RELM_AR"] = relm.RELM_AR.astype(float)
 relm["유동인구_백분위"] = relm.TOT_FLPOP_CO.rank(pct=True).round(3)

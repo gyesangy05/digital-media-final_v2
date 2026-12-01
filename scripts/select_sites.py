@@ -67,6 +67,14 @@ for _, r in base.iterrows():
     if r.gu not in gus and len(gus) < 3:
         gus.add(r.gu); take(r, "기준")
 
+# 2026-12-01 결정: 영등포 문래로26길은 길 위 유동인구(상권 길단위인구)가 하위 3%라, 같은 규칙의 대안 중
+# 종로 종로(세 지표 모두 중간값 근처, 길 유동인구 상위 3%)로 교체 (비교: out/alternates_S1_S4.csv)
+SWAP = {"3787_7786": "3818_7809"}
+for old, new in SWAP.items():
+    assert new in set(base.cell_id) and (old, "기준") in rows, "교체 대상·대안이 기준형 규칙을 벗어남"
+    rows[rows.index((old, "기준"))] = (new, "기준")
+    picked.discard(old); picked.add(new)
+
 # 특이형 4곳: 각 지표 1등 (동점이면 생활인구 큰 곳)
 for col, kind in [("heat", "더위"), ("flood_years", "침수"), (third, "대기·바람"), ("rare_share", "수종")]:
     c = f[~f.cell_id.isin(picked) & f[col].notna()].sort_values([col, "pop_mean"], ascending=False)

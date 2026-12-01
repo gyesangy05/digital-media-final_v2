@@ -1,7 +1,7 @@
 name: 실시간 도시데이터 수집
 on:
   schedule:
-    - cron: "5 * * * *"   # 매시 5분 (UTC 기준이지만 매시간이라 무관)
+    - cron: "23 * * * *"  # 정각 근처는 GitHub가 예약을 늦추거나 건너뜀. 05분은 PC 작업 스케줄러가 맡음
   workflow_dispatch:
 permissions:
   contents: write

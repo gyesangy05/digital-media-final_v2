@@ -1,7 +1,8 @@
 """발표용 분해 오버레이 다이어그램 → out/overlay/exploded.svg (레이어 나뉜 SVG)
++ 층마다 따로: out/overlay/layers/NN_이름_기울임.svg (exploded 와 같은 판), NN_이름_평면.svg (A3 평면)
 
 서울 전체 지표 층을 비스듬히 눕혀 위아래로 띄워 쌓음. 위에서 아래 순서:
-인구 상위 10% → 바람 정체 → 너무 더운 곳 → 침수 잦은 곳 → 동물 서식 가치 → 가로수 밀도 → 후보지 7곳(합친 지도)
+인구 상위 10% → 바람 정체 → 폭염 심한 곳 → 침수 잦은 곳 → 동물 서식 가치 → 가로수 밀도 → 후보지 7곳(합친 지도)
 - 사각 격자 대신 50m 래스터를 가우시안 블러해 둥근 면으로 그림
 - 지표는 서울 전체를 덮는 250m 격자로 다시 계산 (선정용 grid.csv 는 나무 있는 격자만 있음)
 - 인구 = 생활인구(OA-22784)와 유동인구(체류 30분 미만, OA-22892) 백분위 평균 (select_sites.py 와 같음)
@@ -108,9 +109,12 @@ def bands(a, levels):
     return [area(a >= lv) for lv in levels]
 
 
+TREE_STEPS = 12
+
+
 def density_bands(pts):
     d = blur(point_raster(pts), 150)
-    lv = np.quantile(d[d > 0.05], [0.2, 0.4, 0.6, 0.8, 0.95])   # 나무 있는 곳 기준 분위수
+    lv = np.quantile(d[d > 0.05], np.linspace(0.08, 0.97, TREE_STEPS))   # 나무 있는 곳 기준 분위수, 단계를 잘게 나눠 부드럽게
     return bands(d, lv)
 
 
@@ -138,7 +142,15 @@ bio = gpd.read_file(ROOT / "data/raw/biotope/UPIS_BIOTOP_TYP_2025.shp", columns=
 geo["bio1"] = bio[bio["평가등급"] == "1등급"].union_all().simplify(5)
 geo["bio2"] = bio[bio["평가등급"] == "2등급"].union_all().simplify(5)
 
-GREEN = ["#e5f5e0", "#c7e9c0", "#a1d99b", "#41ab5d", "#006d2c"]
+def ramp(stops, n):
+    """hex 색 여러 개 사이를 n 단계로 고르게 보간"""
+    rgb = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in stops], float)
+    t = np.linspace(0, len(stops) - 1, n)
+    return ["#%02x%02x%02x" % tuple(np.round([np.interp(v, range(len(stops)), rgb[:, k]) for k in range(3)]).astype(int)) for v in t]
+
+
+GREEN = ramp(["#eef7e6", "#a6d98f", "#41ab5d", "#0b5a2a"], TREE_STEPS)   # 듬성 → 촘촘
+assert len(GREEN) == TREE_STEPS and GREEN[0] == "#eef7e6"
 
 
 # ---------- SVG ----------
@@ -152,8 +164,11 @@ class Map:
         self.clip = box(*bounds)
         self.layers = []
 
+    def pt(self, x, y):
+        return self.ox + x * self.s, self.oy - y * self.s
+
     def xy(self, x, y):
-        return f"{self.ox + x * self.s:.2f},{self.oy - y * self.s:.2f}"
+        return "%.2f,%.2f" % self.pt(x, y)
 
     def d(self, g):
         """shapely → SVG path d"""
@@ -228,9 +243,6 @@ class Axo(Map):
         X, Y = axo(x, y)
         return self.ox + X * self.s, self.oy - Y * self.s
 
-    def xy(self, x, y):
-        return "%.2f,%.2f" % self.pt(x, y)
-
 
 S = lambda g, tol=30: None if g is None else g.simplify(tol)   # 작게 그리므로 단순화해 파일 크기 줄임
 plate_g, water_g = S(seoul, 60), S(water.union_all().intersection(seoul), 40)
@@ -239,14 +251,14 @@ LEVELS = [   # (라벨, 설명, 그릴 것, 기준 면) — 위에서 아래 순
      lambda a: [a.paths([S(geo["pop_top"])], fill="#ffb347", op=0.75)], geo["pop_top"]),
     ("바람 정체", f"무풍 시간 {calm_thr:.0%} 이상 (상위 10%)",
      lambda a: [a.paths([S(geo["calm_top"])], fill="#ae017e", op=0.8)], geo["calm_top"]),
-    ("너무 더운 곳", f"7~8월 12~17시 {heat_thr:.1f}℃ 이상 (상위 10%)",
+    ("폭염 심한 곳", f"7~8월 12~17시 {heat_thr:.1f}℃ 이상 (상위 10%)",
      lambda a: [a.paths([S(geo["heat_top"])], fill="#de2d26", op=0.8)], geo["heat_top"]),
     ("침수 잦은 곳", "2010~2025 침수 연도 수 상위 10%",
      lambda a: [a.paths([S(geo["flood_top"])], fill="#2171b5", op=0.8)], geo["flood_top"]),
     ("동물 서식 가치", "생태현황도(2025) 비오톱 1·2등급",
      lambda a: [a.paths([S(geo["bio2"])], fill="#b8a46a", op=0.8), a.paths([S(geo["bio1"])], fill="#7a6a2e", op=0.85)], geo["bio1"]),
     ("가로수", "2026 가로수+공원수목 밀도 (진할수록 촘촘)",
-     lambda a: [a.paths([S(g, 20)], fill=GREEN[k], op=1) for k, g in enumerate(geo["tree26"])], geo["tree26"][2]),
+     lambda a: [a.paths([S(g, 20)], fill=GREEN[k], op=1) for k, g in enumerate(geo["tree26"])], geo["tree26"][TREE_STEPS // 2]),
 ]
 tops = [45 + i * GAP for i in range(len(LEVELS) + 1)]
 DH = int(tops[-1] + PLATE_H + 25)
@@ -280,20 +292,26 @@ layers = [group("제목", [d.text(15, 20, "인공 가로수 후보지 · 서울 
                                       "© OpenStreetMap contributors", 3, fill="#777")])]
 # 맨 아래 합친 지도부터 그려야 위 층이 아래 층을 덮음. 합친 지도는 배경 + 후보지 7곳(반경 300m)만 한 색으로
 SITE_COLOR = "#1b7f3b"
-a = Axo(tops[-1])
-comp = [a.paths([plate_g], fill="#f7f7f5", stroke="#999", sw=0.3), a.paths([water_g], fill="#cfe3f3"),
-        a.paths([S(roads.geometry.union_all().intersection(seoul), 40)], stroke="#d5d5d5", sw=0.15),
-        a.paths([S(gu.geometry.boundary.union_all(), 40)], stroke="#bbb", sw=0.2),
-        a.paths([r.geometry.buffer(300) for r in sg.itertuples()], fill=SITE_COLOR, stroke=SITE_COLOR, sw=0.3)]
-for r in sg.itertuples():
-    x, y = a.pt(r.geometry.x, r.geometry.y)
-    comp.append(a.text(x + 2.5, y - 1.5, f"{r.자치구} {r.노선}", 3.2, weight="bold"))
-layers.append(group("합친 지도", comp + leader(a, "후보지 7곳", "나무 집계 범위(반경 300m) · 한강·도로·자치구 경계", seoul)))
+roads_g, gu_g = S(roads.geometry.union_all().intersection(seoul), 40), S(gu.geometry.boundary.union_all(), 40)
+
+
+def comp_items(a):
+    out = [a.paths([plate_g], fill="#f7f7f5", stroke="#999", sw=0.3), a.paths([water_g], fill="#cfe3f3"),
+           a.paths([roads_g], stroke="#d5d5d5", sw=0.15), a.paths([gu_g], stroke="#bbb", sw=0.2),
+           a.paths([r.geometry.buffer(300) for r in sg.itertuples()], fill=SITE_COLOR, stroke=SITE_COLOR, sw=0.3)]
+    for r in sg.itertuples():
+        x, y = a.pt(r.geometry.x, r.geometry.y)
+        out.append(a.text(x + 2.5, y - 1.5, f"{r.자치구} {r.노선}", 3.2, weight="bold"))
+    return out
+
+
+COMP = ("후보지 7곳", "나무 집계 범위(반경 300m) · 한강·도로·자치구 경계")
+plate_items = lambda a, i, fn: [a.paths([plate_g], fill="none", stroke="#c8c8c8", sw=0.3)] + fn(a) + (site_marks(a) if i == 0 else [])
+layers.append(group("합친 지도", comp_items(Axo(tops[-1])) + leader(Axo(tops[-1]), *COMP, seoul)))
 for i in reversed(range(len(LEVELS))):
     label, desc, fn, g = LEVELS[i]
     a = Axo(tops[i])
-    items = [a.paths([plate_g], fill="none", stroke="#c8c8c8", sw=0.3)] + fn(a) + (site_marks(a) if i == 0 else [])
-    layers.append(group(label, items + leader(a, label, desc, g)))
+    layers.append(group(label, plate_items(a, i, fn) + leader(a, label, desc, g)))
 guides = []   # 점선 안내선: 판의 왼쪽·오른쪽 끝을 맨 위 층부터 맨 아래 층까지 잇기
 for v in (ring[rx.argmin()], ring[rx.argmax()]):
     (gx, gy0), (_, gy1) = Axo(tops[0]).pt(*v), Axo(tops[-1]).pt(*v)
@@ -301,3 +319,19 @@ for v in (ring[rx.argmin()], ring[rx.argmax()]):
 layers.insert(1, group("안내선", guides))
 d.layers = layers
 d.save(OUT / "overlay/exploded.svg", "분해 오버레이 다이어그램", DW, DH)
+
+# 층마다 따로: 기울인 판 하나(exploded 와 같은 모양) + 평면(A3 가로, 오른쪽에 제목)
+LD = OUT / "overlay/layers"
+LD.mkdir(exist_ok=True)
+SRC = "출처: 서울시 가로수·생태현황도·침수흔적도·S-DoT·생활인구·체류인구(KT), © OpenStreetMap contributors"
+singles = [(label, desc, (lambda i, fn: lambda a: plate_items(a, i, fn))(i, fn)) for i, (label, desc, fn, _) in enumerate(LEVELS)]
+for n, (label, desc, body) in enumerate(singles + [(*COMP, comp_items)], 1):
+    stem = f"{n:02d}_{label.replace(' ', '_').replace('%', '')}"
+    a = Axo(15)
+    a.layers = [group(label, body(a) + leader(a, label, desc, None)), group("출처", [a.text(15, PLATE_H + 30, SRC, 2.6, fill="#777")])]
+    a.save(LD / f"{stem}_기울임.svg", label, DW, int(PLATE_H + 36))
+    m = Map(seoul.bounds)
+    x = W - LEGEND_W + 2
+    m.layers = [group(label, body(m)), group("제목", [m.text(x, M + 6, label, 7, weight="bold"), m.text(x, M + 14, desc, 3.2, fill="#555"),
+                                                    m.text(x, H - M, SRC, 2.2, fill="#777")])]
+    m.save(LD / f"{stem}_평면.svg", label)

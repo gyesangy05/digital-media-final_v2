@@ -1,6 +1,9 @@
 """격자 지표를 합쳐 후보지 7곳을 고르고 sites.csv / trees.csv 를 만든다 (HANDOFF §3~5).
 
-입력: data/work/grid.csv, pop_cell.csv, sdot_cell.csv, trees2026.csv
+입력: data/work/grid.csv, pop_cell.csv, sdot_cell.csv, alltrees.csv(가로수 + 공원수목)
+대상지 종류: 격자 중심이 121장소 중 '공원' 영역 안이면 "공원·광장"(grid.park_area), 아니면 "가로"
+  - 가로      : 설치 지점과 같은 노선 + 반경 300m 가로수
+  - 공원·광장 : 반경 300m 가로수(노선 무관) + 반경 300m 공원수목
 출력: out/sites.csv, out/trees.csv, out/indicator_choice.txt
 """
 from pathlib import Path
@@ -18,20 +21,19 @@ RARE = 0.01             # 서울 전체 1% 미만인 수종 = 희귀 수종
 grid = pd.read_csv(WORK / "grid.csv")
 pop = pd.read_csv(WORK / "pop_cell.csv")
 sdot = pd.read_csv(WORK / "sdot_cell.csv")
-trees = pd.read_csv(WORK / "trees2026.csv")
+trees = pd.read_csv(WORK / "alltrees.csv", low_memory=False)
 tg = gpd.GeoDataFrame(trees, geometry=gpd.points_from_xy(trees.lon, trees.lat), crs=4326).to_crs(5179)
-tg["cell_id"] = (tg.geometry.x // 250).astype(int).astype(str) + "_" + (tg.geometry.y // 250).astype(int).astype(str)
+NO_SPECIES = {"기타", ""}
 
 g = grid.merge(pop[["cell_id", "pop_mean"]], on="cell_id", how="left").merge(sdot, on="cell_id", how="left")
 g["pop_mean"] = g.pop_mean.fillna(0)
 g["gu"] = tg.groupby("cell_id")["자치구"].agg(lambda s: s.mode().iat[0]).reindex(g.cell_id).values
 
-# 수종 독특함: 칸 안 나무 중 희귀 수종 비율, 최다 수종 비율
-share = trees["수종"].value_counts(normalize=True)
+# 수종 독특함: 칸 안 나무(수종 아는 것) 중 희귀 수종 비율 (가로수 + 공원수목, 정리된 수종명 기준)
+known = tg[~tg["수종_정규"].fillna("").isin(NO_SPECIES)]
+share = known["수종_정규"].value_counts(normalize=True)
 rare = set(share[share < RARE].index)
-tg["rare"] = tg["수종"].isin(rare)
-g["rare_share"] = tg.groupby("cell_id").rare.mean().reindex(g.cell_id).values
-g["top_share"] = tg.groupby("cell_id")["수종"].agg(lambda s: s.value_counts(normalize=True).iat[0]).reindex(g.cell_id).values
+g["rare_share"] = known.assign(rare=known["수종_정규"].isin(rare)).groupby("cell_id").rare.mean().reindex(g.cell_id).values
 
 # 세 번째 지표: 서울 안 편차 (상위 10% 값이 중간값보다 몇 % 높은가)
 def spread(v):
@@ -77,26 +79,35 @@ for i, (cid, kind) in enumerate(rows, 1):
     sid = f"S{i}"
     r = g[g.cell_id == cid].iloc[0]
     inside = tg[tg.cell_id == cid]
-    nb = inside.geometry.apply(lambda p: (inside.distance(p) <= POINT_R).sum())
-    pt = inside.loc[nb.idxmax()]
+    park = pd.notna(r.park_area)
+    pool = inside if park else inside[inside.src == "가로수"]   # 가로 후보는 노선이 있는 가로수에서 설치 지점을 고름
+    nb = pool.geometry.apply(lambda p: (pool.distance(p) <= POINT_R).sum())
+    pt = pool.loc[nb.idxmax()]
     near = tg[tg.distance(pt.geometry) <= RADIUS]
-    near = near[near["노선"] == pt["노선"]]   # 가로 후보: 같은 노선만
+    if park:
+        rule = f"반경 {RADIUS}m 가로수 + 공원수목"
+    else:
+        near = near[(near.src == "가로수") & (near["노선"] == pt["노선"])]
+        rule = f"같은 노선 + 반경 {RADIUS}m 가로수"
     lonlat = gpd.GeoSeries([pt.geometry], crs=5179).to_crs(4326).iloc[0]
     site_rows.append({
-        "site_id": sid, "유형": kind, "대상지종류": "가로", "자치구": pt["자치구"], "노선": pt["노선"],
+        "site_id": sid, "유형": kind, "대상지종류": "공원·광장" if park else "가로", "자치구": pt["자치구"],
+        "노선": r.park_area if park else pt["노선"],
         "lon": round(lonlat.x, 6), "lat": round(lonlat.y, 6), "cell_id": cid,
         "생활인구_시간평균": round(r.pop_mean), "더위_12-17시기온": round(r.heat, 2) if pd.notna(r.heat) else None,
         "침수연도수": int(r.flood_years), "무풍비율": r.calm, "NO2_ppm": r.no2,
         "수종수_격자": int(r.n_species), "희귀수종비율": round(r.rare_share, 3),
-        "집계규칙": f"같은 노선 + 반경 {RADIUS}m 가로수", "나무수": len(near),
+        "집계규칙": rule, "나무수": len(near), "공원수목수": int((near.src == "공원수목").sum()),
     })
     sp = near["수종"].value_counts()
     for _, t in near.iterrows():
         ll = gpd.GeoSeries([t.geometry], crs=5179).to_crs(4326).iloc[0]
         tree_rows.append({
-            "site_id": sid, "tree_id": t.tree_id, "수종": t["수종"], "lon": round(ll.x, 7), "lat": round(ll.y, 7),
+            "site_id": sid, "tree_id": t.tree_id, "자료": t.src, "수종": t["수종"], "lon": round(ll.x, 7), "lat": round(ll.y, 7),
             "거리_m": round(t.geometry.distance(pt.geometry), 1),
-            "수관너비_m": None, "수고_m": None, "흉고지름_cm": None, "값출처": None,
+            # 공원수목은 원자료에 치수가 있어 그대로 넣음. 가로수 치수(2012 매칭·항공 실측)는 민범 담당
+            "수관너비_m": t.get("수관너비_m"), "수고_m": t.get("수고_m"), "흉고지름_cm": t.get("흉고지름_cm"),
+            "값출처": "공원수목자료(OA-1324)" if t.src == "공원수목" else None,
             "수종개체수": int(sp[t["수종"]]), "수종비율": round(sp[t["수종"]] / len(near), 3),
         })
 

@@ -38,6 +38,12 @@ cell_layer("더위 (7~8월 12~17시 기온)", "heat", "#d7301f")
 cell_layer("침수 연도 수", "flood_years", "#2171b5")
 cell_layer({"calm": "바람 정체 (무풍 비율)", "no2": "대기질 (NO2)"}[third], third, "#238b45")
 
+import geopandas as gpd
+parks = gpd.read_file(ROOT / "data/raw/places/areas.shp").query("CATEGORY == '공원'")
+folium.GeoJson(parks[["AREA_NM", "geometry"]], name="공원·광장 33곳 (121장소 영역)", show=False,
+               style_function=lambda f: {"color": "#4d9221", "weight": 1, "fillOpacity": 0.15},
+               tooltip=folium.GeoJsonTooltip(["AREA_NM"], labels=False)).add_to(m)
+
 fg = folium.FeatureGroup(name="후보지 주변 나무", show=True)
 for r in trees.itertuples():
     folium.CircleMarker([r.lat, r.lon], radius=2, color="#1a9850", fill=True, weight=0, fill_opacity=0.8,

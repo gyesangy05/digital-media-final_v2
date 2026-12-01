@@ -2,7 +2,7 @@
 
 센서 지표
 - heat   : 12~17시 평균기온(℃)  ※ 흑구온도는 센서 31대뿐이라 쓰지 않음
-- calm   : 풍속 0.5m/s 미만인 시간의 비율 (바람 정체)
+- calm   : 풍속 0.5m/s 미만인 시간의 비율 (바람 정체). 99% 이상인 센서는 고장으로 보고 제외
 - no2    : 이산화질소 시간평균의 중앙값(ppm), 2.0(측정 상한) 값 제외
 격자에는 1km 안의 가장 가까운 센서 값을 붙인다 (없으면 빈칸).
 """
@@ -40,6 +40,10 @@ s = pd.DataFrame({
 # 관측이 너무 적은 센서는 버림 (2주 미만)
 for v, n in [("heat", "n_temp"), ("calm", "n_wind"), ("no2", "n_no2")]:
     s.loc[s[n] < 24 * 14, v] = np.nan
+# 두 달 내내 무풍(99% 이상)인 센서는 풍속계 고장으로 보고 제외 (2026-12-01 결정, 7대)
+broken = s.calm >= 0.99
+print("고장 의심 풍속 센서 제외:", int(broken.sum()))
+s.loc[broken, "calm"] = np.nan
 loc = pd.read_excel(RAW / "locations.xlsx", header=0).iloc[:, [1, 4, 5]]
 loc.columns = ["serial", "lat", "lon"]
 s = s.join(loc.set_index("serial"), how="inner")

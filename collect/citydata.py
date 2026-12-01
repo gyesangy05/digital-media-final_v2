@@ -42,7 +42,7 @@ def main():
         sys.exit("SEOUL_KEY 환경변수가 없습니다.")
     now = datetime.now(KST)
     rows = []
-    for i in range(1, 161)  # 코드가 띄엄띄엄 130번을 넘음 (POI131 숭례문):
+    for i in range(1, 161):  # 코드가 띄엄띄엄 130번을 넘음 (POI131 숭례문)
         row = fetch(key, f"POI{i:03d}")
         if row:
             rows.append({"collected_at": now.strftime("%Y-%m-%d %H:%M"), **row})

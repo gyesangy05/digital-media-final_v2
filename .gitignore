@@ -1,0 +1,15 @@
+# 비밀 정보
+.env
+*.key
+
+# 원본·가공 데이터 (용량·라이선스 문제로 커밋하지 않음)
+data/raw/
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,8 +1,8 @@
 """S-DoT 여름(7~8월) 주간 파일 → 센서별 지표 → 격자에 가장 가까운 센서 값 → data/work/sdot_cell.csv
 
 센서 지표
-- heat   : 12~17시 평균기온(℃)  ※ 흑구온도는 센서 31대뿐이라 쓰지 않음
-- calm   : 풍속 0.5m/s 미만인 시간의 비율 (바람 정체). 99% 이상인 센서는 고장으로 보고 제외
+- heat   : 12~17시 평균기온(℃), 10~45℃ 밖 값(-40 오류 코드 등) 제외  ※ 흑구온도는 센서 31대뿐이라 쓰지 않음
+- calm   : 풍속 0.5m/s 미만인 시간의 비율 (바람 정체). 99% 이상인 센서(고장)와 공원·산 안 센서는 제외
 - no2    : 이산화질소 시간평균의 중앙값(ppm), 2.0(측정 상한) 값 제외
 격자에는 1km 안의 가장 가까운 센서 값을 붙인다 (없으면 빈칸).
 """
@@ -26,6 +26,8 @@ d = d[d.t.dt.month.isin([7, 8])]
 for c in ["temp", "wind", "no2"]:
     d[c] = pd.to_numeric(d[c], errors="coerce")
 d.loc[d.no2 >= 2.0, "no2"] = np.nan
+# 기온 -40℃는 센서 오류 코드(7~8월 20,776행). 여름에 나올 수 없는 값(10℃ 미만, 45℃ 초과)은 버림
+d.loc[~d.temp.between(10, 45), "temp"] = np.nan
 print(f"7~8월 {len(d):,}행, 기간 {d.t.min()} ~ {d.t.max()}")
 
 g = d.groupby("serial")
@@ -44,9 +46,14 @@ for v, n in [("heat", "n_temp"), ("calm", "n_wind"), ("no2", "n_no2")]:
 broken = s.calm >= 0.99
 print("고장 의심 풍속 센서 제외:", int(broken.sum()))
 s.loc[broken, "calm"] = np.nan
-loc = pd.read_excel(RAW / "locations.xlsx", header=0).iloc[:, [1, 4, 5]]
-loc.columns = ["serial", "lat", "lon"]
+loc = pd.read_excel(RAW / "locations.xlsx", header=0).iloc[:, [1, 2, 4, 5]]
+loc.columns = ["serial", "addr", "lat", "lon"]
 s = s.join(loc.set_index("serial"), how="inner")
+# 공원·산 안 풍속 센서는 숲에 바람이 막혀 길 상태를 대표하지 못함 → 제외 (2026-12-01 결정, S6 성산근린공원 센서)
+in_park = s.addr.fillna("").str.contains(r"공원|산 ?\d|문화비축기지") & s.calm.notna()
+print("공원·산 풍속 센서 제외:", int(in_park.sum()))
+s.loc[in_park, "calm"] = np.nan
+s = s.drop(columns="addr")
 s.round(4).to_csv(WORK / "sdot_sensor.csv", encoding="utf-8-sig")
 print("센서 수:", {v: int(s[v].notna().sum()) for v in ["heat", "calm", "no2"]})
 

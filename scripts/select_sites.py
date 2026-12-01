@@ -56,7 +56,9 @@ def take(row, kind):
     rows.append((row.cell_id, kind))
 
 # 기준형 3곳: 세 지표 모두 중간값 근처, 생활인구 순, 자치구 서로 다르게
-base = f[(f.heat_pct - 0.5).abs().le(NEAR_MED) & (f[third + "_pct"] - 0.5).abs().le(NEAR_MED)
+# 세 번째 지표는 센서가 적어 빈 격자가 많음 → 값이 없으면 더위·침수만 보고 판단 (2026-12-01 결정)
+third_ok = f[third].isna() | (f[third + "_pct"] - 0.5).abs().le(NEAR_MED)
+base = f[(f.heat_pct - 0.5).abs().le(NEAR_MED) & third_ok
          & (f.flood_years == g.flood_years.median())].sort_values("pop_mean", ascending=False)
 gus = set()
 for _, r in base.iterrows():

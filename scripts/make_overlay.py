@@ -2,12 +2,13 @@
 + 층마다 따로: out/overlay/layers/NN_이름_기울임.svg (exploded 와 같은 판), NN_이름_평면.svg (A3 평면)
 
 서울 전체 지표 층을 비스듬히 눕혀 위아래로 띄워 쌓음. 위에서 아래 순서:
-인구 상위 10% → 바람 정체 → 폭염 심한 곳 → 침수 잦은 곳 → 동물 서식 가치 → 가로수 밀도 → 후보지 7곳(합친 지도)
+인구 상위 10% → 차량 통행량 → 폭염 심한 곳 → 침수 잦은 곳 → 동물 서식 가치 → 가로수 밀도 → 후보지 7곳(합친 지도)
 - 사각 격자 대신 50m 래스터를 가우시안 블러해 둥근 면으로 그림
 - 지표는 서울 전체를 덮는 250m 격자로 다시 계산 (선정용 grid.csv 는 나무 있는 격자만 있음)
+- 차량 통행량 = 격자 안 하루 차량 주행거리 (prep_traffic.py: 교통량 지점 139곳 실측 + OSM 도로 등급·차로 수)
 - 인구 = 생활인구(OA-22784)와 유동인구(체류 30분 미만, OA-22892) 백분위 평균 (select_sites.py 와 같음)
 - 레이어 = 최상위 <g id="이름">. 일러스트레이터에서는 이름 붙은 그룹, Inkscape 에서는 실제 레이어로 열림
-출처: 서울시 가로수·공원수목·생태현황도·침수흔적도·S-DoT·생활인구·체류인구, © OpenStreetMap contributors
+출처: 서울시 가로수·공원수목·생태현황도·침수흔적도·S-DoT·생활인구·체류인구·교통량, © OpenStreetMap contributors
 주의: 2026 가로수 가공 결과가 들어가므로 공개 배포하지 않는다 (공공누리 4유형).
 """
 from html import escape
@@ -45,11 +46,11 @@ cells["flood"] = cells.cell_id.map(pd.concat(hits).groupby("cell_id").year.nuniq
 
 sensor = pd.read_csv(WORK / "sdot_sensor.csv")   # prep_sdot.py 결과 (오류값·고장·공원 센서 정리됨)
 ctr = cells.assign(geometry=cells.centroid)
-for v in ["heat", "calm"]:   # 1km 안 가장 가까운 센서 값 (prep_sdot.py 와 같은 방식)
-    sv = sensor[sensor[v].notna()]
-    sg = gpd.GeoDataFrame(sv[[v]], geometry=gpd.points_from_xy(sv.lon, sv.lat), crs=4326).to_crs(5179)
-    j = gpd.sjoin_nearest(ctr[["geometry"]], sg, max_distance=1000)
-    cells[v] = j[~j.index.duplicated()][v].reindex(cells.index)
+sv = sensor[sensor.heat.notna()]   # 더위: 1km 안 가장 가까운 센서 값 (prep_sdot.py 와 같은 방식)
+sg = gpd.GeoDataFrame(sv[["heat"]], geometry=gpd.points_from_xy(sv.lon, sv.lat), crs=4326).to_crs(5179)
+j = gpd.sjoin_nearest(ctr[["geometry"]], sg, max_distance=1000)
+cells["heat"] = j[~j.index.duplicated()].heat.reindex(cells.index)
+cells["traffic"] = cells.cell_id.map(pd.read_csv(WORK / "traffic_cell.csv").set_index("cell_id").traffic).fillna(0)   # 차도 없는 격자 = 0
 # 인구: 생활인구·유동인구 백분위 평균 (값 없는 격자 = 비식별 3명 미만 → 0)
 for c, f in [("pop_mean", "pop_cell.csv"), ("flow_mean", "flow_cell.csv")]:
     cells[c] = cells.cell_id.map(pd.read_csv(WORK / f).set_index("cell_id")[c]).fillna(0)
@@ -119,22 +120,22 @@ def density_bands(pts):
 
 
 SMOOTH = 200   # 지표 블러 반경(m)
-smooth = {c: blur(cell_raster(c), SMOOTH) for c in ["flood", "heat", "calm", "pop"]}
-for c in ["heat", "calm"]:   # 센서 1km 밖(값 없음)은 비워 둠. 경계도 부드럽게: 값 있는 비율을 블러해 절반 미만이면 비움
+smooth = {c: blur(cell_raster(c), SMOOTH) for c in ["flood", "heat", "traffic", "pop"]}
+for c in ["heat"]:   # 센서 1km 밖(값 없음)은 비워 둠. 경계도 부드럽게: 값 있는 비율을 블러해 절반 미만이면 비움
     cov = blur((~np.isnan(cell_raster(c))).astype(float), SMOOTH)
     smooth[c][cov < 0.5] = np.nan
 # 상위 10%는 부드럽게 만든 면 기준으로 다시 잡음 (서울 안 값 있는 곳의 90분위, 침수는 침수된 곳 중)
 inside = cell_raster("pop") * 0 == 0   # 서울 격자가 있는 칸
 sthr = {}
-for c in ["flood", "heat", "calm"]:
+for c in ["flood", "heat", "traffic"]:
     v = smooth[c][inside & ~np.isnan(smooth[c])]
     sthr[c] = np.quantile(v[v > 0.05] if c == "flood" else v, 0.9)
-flood_thr, heat_thr, calm_thr = sthr["flood"], sthr["heat"], sthr["calm"]
+flood_thr, heat_thr, traffic_thr = sthr["flood"], sthr["heat"], sthr["traffic"]
 pop_s_thr = np.quantile(smooth["pop"][inside & ~np.isnan(smooth["pop"])], 0.9)   # 지도용 인구 상위 10% (평활 면 기준)
 geo = {
     "tree26": density_bands(t26.geometry),
     "flood_top": area(smooth["flood"] >= flood_thr), "heat_top": area(smooth["heat"] >= heat_thr),
-    "calm_top": area(smooth["calm"] >= calm_thr), "pop_top": area(smooth["pop"] >= pop_s_thr),
+    "traffic_top": area(smooth["traffic"] >= traffic_thr), "pop_top": area(smooth["pop"] >= pop_s_thr),
 }
 
 # 동물 서식 가치: 서울시 생태현황도(비오톱) 2025 평가등급 1·2등급 (1등급 = 보전 가치 가장 높음)
@@ -249,8 +250,8 @@ plate_g, water_g = S(seoul, 60), S(water.union_all().intersection(seoul), 40)
 LEVELS = [   # (라벨, 설명, 그릴 것, 기준 면) — 위에서 아래 순서
     ("인구 상위 10%", "생활인구+유동인구(체류 30분 미만) 백분위 평균 · 점 = 후보지",
      lambda a: [a.paths([S(geo["pop_top"])], fill="#ffb347", op=0.75)], geo["pop_top"]),
-    ("바람 정체", f"무풍 시간 {calm_thr:.0%} 이상 (상위 10%)",
-     lambda a: [a.paths([S(geo["calm_top"])], fill="#ae017e", op=0.8)], geo["calm_top"]),
+    ("차량 통행량", "하루 차량 주행거리 상위 10% (교통량 지점 139곳 + 도로 등급·차로 수 추정)",
+     lambda a: [a.paths([S(geo["traffic_top"])], fill="#525252", op=0.8)], geo["traffic_top"]),
     ("폭염 심한 곳", f"7~8월 12~17시 {heat_thr:.1f}℃ 이상 (상위 10%)",
      lambda a: [a.paths([S(geo["heat_top"])], fill="#de2d26", op=0.8)], geo["heat_top"]),
     ("침수 잦은 곳", "2010~2025 침수 연도 수 상위 10%",

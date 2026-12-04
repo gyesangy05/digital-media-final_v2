@@ -12,9 +12,9 @@ WORK, OUT = ROOT / "data/work", ROOT / "out"
 H = 0.00113, 0.00141   # 250m 격자의 대략 위도·경도 반폭 (서울 위도 기준)
 
 g = pd.read_csv(WORK / "grid.csv").merge(pd.read_csv(WORK / "pop_cell.csv")[["cell_id", "pop_mean"]], on="cell_id", how="left") \
-    .merge(pd.read_csv(WORK / "sdot_cell.csv"), on="cell_id", how="left")
+    .merge(pd.read_csv(WORK / "sdot_cell.csv"), on="cell_id", how="left") \
+    .merge(pd.read_csv(WORK / "traffic_cell.csv"), on="cell_id", how="left")
 sites, trees = pd.read_csv(OUT / "sites.csv"), pd.read_csv(OUT / "trees.csv")
-third = "calm" if "바람" in (OUT / "indicator_choice.txt").read_text(encoding="utf-8").split("→")[1] else "no2"
 
 m = folium.Map(location=[37.55, 126.99], zoom_start=11)
 
@@ -36,7 +36,7 @@ def cell_layer(name, col, color, show=False, q=None):
 cell_layer("생활인구 상위 10%", "pop_mean", "#7b3294", show=True, q=0.9)
 cell_layer("더위 (7~8월 12~17시 기온)", "heat", "#d7301f")
 cell_layer("침수 연도 수", "flood_years", "#2171b5")
-cell_layer({"calm": "바람 정체 (무풍 비율)", "no2": "대기질 (NO2)"}[third], third, "#238b45")
+cell_layer("차량 통행량 (하루 차량 주행거리, 대·km)", "traffic", "#525252")
 
 import geopandas as gpd
 parks = gpd.read_file(ROOT / "data/raw/places/areas.shp").query("CATEGORY == '공원'")

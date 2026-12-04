@@ -57,7 +57,7 @@
 | S7 송파 석촌호수로 | 99.3% | 새마을시장 | 66% |
 
 - 이전 S4 낙산길은 길단위인구 10%였는데, 유동인구를 지표에 넣자 필터에서 빠짐
-- 이전 S1 영등포 문래로26길은 길단위인구 3%로 약해서 교체 (교체 후보 비교: `out/alternates_S1_S4.csv`)
+- 이전 S1 영등포 문래로26길은 길단위인구 3%로 약해서 교체 (당시 비교표 `alternates_S1_S4.csv`는 지우고 `out/alternates.csv`로 대체)
 - 이 확인은 가장 가까운 상권 하나를 붙이는 대략적인 방법이라 위치에 민감함 (같은 격자도 중심점 기준이면 다른 상권이 붙음)
 - S-DoT 유동인구 센서(134대)로도 확인하려 했으나 7곳 모두 500m 안에 센서가 없음 (가장 가까운 곳 872m)
 
@@ -145,7 +145,7 @@
 | 6 | `scripts/make_map.py` | `out/map.html` |
 | 6b | `scripts/make_overlay.py` | `out/overlay/exploded.svg` (OSM은 `data/raw/osm/`에 저장) |
 | 7 | `scripts/crosscheck_flpop.py` | `out/crosscheck_flpop.csv` (받은 상권 자료는 `data/work/flpop_relm.csv`에 저장해 재사용) |
-| - | `scripts/compare_alternates.py` | `out/alternates_S1_S4.csv` (S1 교체 결정 때 만든 비교표, 바람 정체·교체 전 기준이라 지금 결과와 안 맞음) |
+| - | `scripts/compare_alternates.py` | `out/alternates.csv` (7곳 유형별 다음 순위 5곳 + 길단위인구, 2026-12-04 기준) |
 | - | `scripts/fetch_seoul_api.py` | 서울 Open API 전체 받기 (2012 가로수, 공원 수목) |
 | - | `collect/citydata.py` | Actions 전용 실시간 수집 |
 

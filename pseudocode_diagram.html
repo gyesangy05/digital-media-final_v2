@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>낙과·낙엽 대응 시스템</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root{
+    --canvas:#eeefe9; --surface-soft:#e5e7e0; --card:#ffffff; --doc:#fcfcfa;
+    --hairline:#bfc1b7; --hairline-soft:#dcdfd2;
+    --ink:#23251d; --body:#4d4f46; --charcoal:#33342d; --mute:#6c6e63;
+    --ginkgo:#f7a501; --amber:#dd9001; --bark:#b17816;
+    --maple:#cd4239; --maple-soft:#f7d6d3; --ginkgo-soft:#fbe7bd; --bark-soft:#efe0c2;
+    --r-md:6px; --r-full:9999px;
+    --font:"Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--canvas);color:var(--body);font-family:var(--font);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+
+  header{width:100%;max-width:1248px;margin:0 auto;padding:28px 24px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;border-bottom:1px solid var(--hairline);flex-shrink:0}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+  h1{font-size:30px;font-weight:800;line-height:1.3;letter-spacing:-.6px;color:var(--ink);margin-top:6px}
+  .leaves{display:flex;gap:6px;margin-bottom:10px}
+  .leaves svg{width:24px;height:24px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:flex-end;max-width:440px}
+  .legend span{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--charcoal)}
+  .legend i{width:14px;height:14px;border-radius:3px}
+
+  /* ---------- scroll stage ---------- */
+  .scrolly{height:340vh;position:relative}
+  .sticky{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  .stage-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+
+  /* 자동 재생 버튼 */
+  .go{position:fixed;right:24px;bottom:24px;z-index:10;width:48px;height:48px;border-radius:var(--r-full);border:1px solid var(--hairline);background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+  .go svg{width:20px;height:20px;transition:transform .4s ease}
+  .go.up svg{transform:rotate(180deg)}
+  .go:active{background:var(--surface-soft)}
+  .go:focus-visible{outline:2px solid #2c84e0;outline-offset:2px}
+  .fit{position:relative}
+  .inner{position:absolute;left:0;top:0;width:1200px;height:660px;transform-origin:0 0}
+  svg.wires{position:absolute;inset:0;width:1200px;height:660px;overflow:visible}
+  svg.wires path{fill:none;stroke-width:2}
+
+  .card{position:absolute;background:var(--card);border:1px solid var(--hairline);border-radius:var(--r-md);display:flex;align-items:center;gap:12px;padding:0 18px;overflow:hidden}
+  .card p{font-size:15.5px;font-weight:600;line-height:1.5;color:var(--ink)}
+  .src{border-left:4px solid var(--ink)}
+  .src p{font-size:18px;font-weight:700}
+  .a{border-left:4px solid var(--ginkgo)}
+  .b{border-left:4px solid var(--maple)}
+  .c{border-left:4px solid var(--bark)}
+  .b4{border-color:var(--maple);background:#fffaf9}
+  .c1{border-color:var(--bark);background:#fffcf6}
+  .tag{font-size:12px;font-weight:700;letter-spacing:.04em;padding:3px 10px;border-radius:var(--r-full);white-space:nowrap;flex-shrink:0}
+  .src .tag{background:var(--surface-soft);color:var(--ink)}
+  .a .tag{background:var(--ginkgo-soft);color:#7a4f00}
+  .b .tag{background:var(--maple-soft);color:#8f2a23}
+  .c .tag{background:var(--bark-soft);color:#6b4708}
+  .note{position:absolute;right:12px;bottom:8px;font-size:11px;font-weight:500;color:#9b9c92;white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;overflow:hidden}
+  .chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:var(--charcoal);background:var(--doc);border:1px solid var(--hairline-soft);border-radius:var(--r-full);padding:3px 10px 3px 6px}
+  .chip svg{width:16px;height:16px}
+
+  .title{position:absolute;display:flex;align-items:center;gap:8px;font-size:19px;font-weight:700;letter-spacing:-.4px;color:var(--ink);white-space:nowrap;line-height:24px;background:var(--canvas);padding-right:8px}
+  .title i{width:10px;height:10px;border-radius:50%}
+  .dlabel{position:absolute;font-size:11.5px;font-weight:700;color:#7a4f00;background:var(--ginkgo-soft);border-radius:var(--r-full);padding:1px 9px;transform:translate(-50%,-50%);white-space:nowrap}
+
+
+  footer{max-width:1200px;margin:0 auto;padding:16px 24px 48px;border-top:1px solid var(--hairline);display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+  @media (max-width:760px){ header{flex-direction:column;align-items:flex-start} h1{font-size:28px} .legend{justify-content:flex-start} }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ginkgo" viewBox="0 0 40 40"><path d="M20 36V22" stroke="#b17816" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M20 22C11 22 4 15 4 7c5-3 10-3 14 1l2 4 2-4c4-4 9-4 14-1 0 8-7 15-16 15z" fill="#f7a501"/><path d="M20 22L12 9M20 22l8-13M20 22V12" stroke="#dd9001" stroke-width=".8" fill="none"/></symbol>
+    <symbol id="cherry" viewBox="0 0 40 40"><path d="M6 34C6 18 18 6 34 6c0 16-12 28-28 28z" fill="#cd4239"/><path d="M6 34L30 10" stroke="#f7d6d3" stroke-width="1" fill="none"/><circle cx="31" cy="31" r="4" fill="#8f2a23"/><path d="M31 27c0-4-3-7-6-8" stroke="#b17816" stroke-width="1.2" fill="none"/></symbol>
+    <symbol id="sycamore" viewBox="0 0 40 40"><path d="M20 36V26" stroke="#b17816" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M20 26L8 22l3-4-7-5 9-1-1-8 6 5 2-7 2 7 6-5-1 8 9 1-7 5 3 4z" fill="#dd9001"/><path d="M20 26V7M20 26L9 13M20 26l11-13" stroke="#b17816" stroke-width=".8" fill="none"/></symbol>
+    <symbol id="magnolia" viewBox="0 0 40 40"><path d="M20 37V30" stroke="#6c6e63" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M20 30C10 26 8 14 13 7c3-4 11-4 14 0 5 7 3 19-7 23z" fill="#b17816"/><path d="M20 30V6" stroke="#f7d6d3" stroke-width=".9" fill="none"/></symbol>
+  </defs>
+</svg>
+
+<section class="scrolly">
+  <div class="sticky">
+    <header>
+      <div>
+        <div class="leaves"><svg><use href="#ginkgo"/></svg><svg><use href="#cherry"/></svg><svg><use href="#sycamore"/></svg><svg><use href="#magnolia"/></svg></div>
+        <div class="eyebrow">Digital Media 2 · Final · Pseudocode Diagram</div>
+        <h1>가로수 낙과·낙엽 예측 및 대응 시스템</h1>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--ink)"></i>대입 데이터</span>
+        <span><i style="background:var(--ginkgo)"></i>나무 기상청</span>
+        <span><i style="background:var(--maple)"></i>tree-ansformer</span>
+        <span><i style="background:var(--bark)"></i>구린내 주의보</span>
+        <span><i style="background:none;border-top:2px dashed var(--amber);height:0;border-radius:0"></i>예측 데이터 흐름</span>
+      </div>
+    </header>
+    <div class="stage-wrap" id="stageWrap">
+    <div class="fit">
+      <div class="inner">
+        <svg class="wires" viewBox="0 0 1200 660" aria-hidden="true">
+          <defs>
+            <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9b9c92"/></marker>
+            <marker id="m-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f7a501"/></marker>
+            <marker id="m-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#cd4239"/></marker>
+            <marker id="m-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b17816"/></marker>
+            <marker id="m-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#dd9001"/></marker>
+          </defs>
+          <path id="w0" stroke="#9b9c92" marker-end="url(#m-ink)"/>
+          <path id="w1" stroke="#f7a501" marker-end="url(#m-a)"/>
+          <path id="w2" stroke="#f7a501" marker-end="url(#m-a)"/>
+          <path id="w3" stroke="#f7a501" marker-end="url(#m-a)"/>
+          <path id="w00b" stroke="#9b9c92" marker-end="url(#m-ink)"/>
+          <path id="wb1" stroke="#cd4239" marker-end="url(#m-b)"/>
+          <path id="wb2" stroke="#cd4239" marker-end="url(#m-b)"/>
+          <path id="wb3" stroke="#cd4239" marker-end="url(#m-b)"/>
+          <path id="wc1" stroke="#b17816" marker-end="url(#m-c)"/>
+          <path id="wc2" stroke="#b17816" marker-end="url(#m-c)"/>
+          <path id="wc3" stroke="#b17816" marker-end="url(#m-c)"/>
+          <path id="wdB" stroke="#dd9001" stroke-dasharray="6 5" marker-end="url(#m-d)"/>
+          <path id="wdC" stroke="#dd9001" stroke-dasharray="6 5" marker-end="url(#m-d)"/>
+        </svg>
+
+        <div class="title" id="tD"><i style="background:var(--ink)"></i>대입 데이터</div>
+        <div class="card src" id="s00"><span class="tag">00</span><p>수치지형도, 가로수 공공데이터와 기상 API 수집</p></div>
+
+        <div class="title" id="tA"><i style="background:var(--ginkgo)"></i>나무 기상청</div>
+        <div class="card a" id="a1"><span class="tag">A1</span><p>수치지형도를 활용하여 콘타 제작 후 가로수 배치</p></div>
+        <div class="card a" id="a2"><span class="tag">A2</span><p>수집한 기상데이터 바탕으로 레이디버그(Ladybug) 등을 통한 환경 분석</p></div>
+        <div class="card a" id="a3"><span class="tag">A3</span>
+          <div><p>은행나무, 벚나무, 양버즘나무, 목련의 생장에 관한 수식에 대입</p>
+            <div class="chips" id="chips">
+              <span class="chip"><svg><use href="#ginkgo"/></svg>은행나무</span>
+              <span class="chip"><svg><use href="#cherry"/></svg>벚나무</span>
+              <span class="chip"><svg><use href="#sycamore"/></svg>양버즘나무</span>
+              <span class="chip"><svg><use href="#magnolia"/></svg>목련</span>
+            </div>
+          </div>
+          <span class="note">*계절별 대표적 수종 선정</span>
+        </div>
+        <div class="card a" id="a4"><span class="tag">A4</span><p>낙과, 낙엽의 시기 예측 모델 제작</p></div>
+
+        <div class="title" id="tB"><i style="background:var(--maple)"></i>tree-ansformer</div>
+        <div class="card b" id="b1"><span class="tag">B1</span><p>가로수 수종 현황 파악</p></div>
+        <div class="card b" id="b2"><span class="tag">B2</span><p>수종의 특징을 추려서 데이터셋 제작</p></div>
+        <div class="card b" id="b3"><span class="tag">B3</span><p>제작한 수종별 특징 데이터셋을 대입해 낙과, 낙엽 수집 모듈 디자인</p></div>
+        <div class="card b b4" id="b4"><span class="tag">B4</span><p>낙과, 낙엽 수집 모듈의 펼쳐지는 순서 결정</p></div>
+
+        <div class="title" id="tC"><i style="background:var(--bark)"></i>구린내 주의보</div>
+        <div class="card c c1" id="c1"><span class="tag">C1</span><p>예측 모델로 계절별 열매가 열리는 나무의 열매 낙하 예측</p></div>
+        <div class="card c" id="c2"><span class="tag">C2</span><p>냄새가 나는 주의 지역 확인</p></div>
+        <div class="card c" id="c3"><span class="tag">C3</span><p>사용자가 주의 지역 근처라면 알림</p></div>
+        <div class="card c" id="c4"><span class="tag">C4</span><p>경로 입력 시 주의 지역 표시 및 대체 경로 제안</p></div>
+
+        <div class="dlabel" id="dl">예측 데이터</div>
+      </div>
+    </div>
+    </div>
+  </div>
+</section>
+
+<button class="go" id="go" aria-label="끝까지 재생">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+</button>
+
+<footer><span>Digital Media 2 · Final Work</span><span>Pseudocode Diagram · v6</span></footer>
+
+<script>
+(() => {
+  const W = 1200, H = 660;
+  /* 타임라인 (초) — 펼쳐지는 동작은 모두 0.5초
+     0.3–0.8  나무 기상청 계단식으로 펼침
+     0.8–1.3  멈춤 없이 바로 가로 한 줄로 정렬
+     1.6–2.85 tree-ansformer · 구린내 주의보 (한 칸 0.5초, 0.25초 간격)
+     3.1–3.6  예측 데이터 연결선                                   */
+  const T = 3.8;
+  const PLAY_MS = T * 1000;      // 처음 → 끝까지 걸리는 시간
+  const $ = id => document.getElementById(id);
+  const sec = document.querySelector('.scrolly'), fit = document.querySelector('.fit'), inner = document.querySelector('.inner');
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const seg = (p, a, b) => clamp((p - a) / (b - a));
+  const place = (el, r) => { el.style.left = r.x+'px'; el.style.top = r.y+'px'; el.style.width = r.w+'px'; el.style.height = r.h+'px'; };
+
+  /* ---- 레이아웃 (1200×660 논리 좌표) ---- */
+  // 대입 데이터(00) + 나무 기상청(A1~A4) : 세로 한 줄 → 가로 한 줄
+  const ROW = [$('s00'), $('a1'), $('a2'), $('a3'), $('a4')];
+  const vH  = [64, 64, 64, 104, 64];          // 세로일 때 높이
+  const vGap = [72, 36, 36, 36];              // 00 아래는 '나무 기상청' 제목 자리
+  const V = {x:320, w:560, y0:34};
+  const hw = (1200 - 4*40) / 5;               // 가로일 때 폭 (208)
+  const HR = {y:34, h:140};
+  const hX = i => i * (hw + 40);
+
+  // tree-ansformer(좌) / 구린내 주의보(우)
+  const colY = [244, 356, 468, 580], CH = 72;
+  const B = ['b1','b2','b3','b4'].map($), C = ['c1','c2','c3','c4'].map($);
+  B.forEach((el,i) => place(el, {x:0,   y:colY[i], w:560, h:CH}));
+  C.forEach((el,i) => place(el, {x:640, y:colY[i], w:560, h:CH}));
+
+  const line = pts => 'M' + pts.map(p => p.join(' ')).join(' L');
+  function cut(pts, f){
+    if (f <= 0) return '';
+    const d = []; let L = 0;
+    for (let i=1;i<pts.length;i++){ const l = Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); d.push(l); L += l; }
+    let rest = L * f; const out = [pts[0]];
+    for (let i=1;i<pts.length;i++){
+      if (rest >= d[i-1]) { out.push(pts[i]); rest -= d[i-1]; }
+      else { const t = rest / d[i-1]; out.push([lerp(pts[i-1][0],pts[i][0],t), lerp(pts[i-1][1],pts[i][1],t)]); break; }
+    }
+    return line(out);
+  }
+  const setW = (id, d) => { const el = $(id); el.setAttribute('d', d || 'M0 0'); el.style.opacity = d ? 1 : 0; };
+
+  let base = 1;
+  function render(p){
+    /* ① 계단식으로 펼침(x·폭·높이) → ② 한 줄로 올라감(y) */
+    const s = p * T;
+    const u = ease(seg(s, .3, 1.3));                 // 펼침 → 정렬을 한 곡선으로 (중간에 감속·정지 없음)
+    const ex = clamp(u * 2), ey = clamp(u * 2 - 1);
+    const R = []; let acc = V.y0;
+    ROW.forEach((el,i) => {
+      const w = lerp(V.w, hw, ex), h = lerp(vH[i], HR.h, ex), x = lerp(V.x, hX(i), ex);
+      R.push({x, w, h, y: lerp(acc, HR.y, ey)});
+      acc += h + (vGap[i] || 0) * (1 - ex*.6);
+    });
+    ROW.forEach((el,i) => {
+      place(el, R[i]);
+      el.style.padding = `0 ${lerp(18, 14, ex)}px`;
+      el.querySelector('p').style.fontSize = (i ? lerp(15.5, 14, ex) : lerp(18, 14.5, ex)) + 'px';
+    });
+    const ch = $('chips'), ce = clamp(ex*2.2);
+    ch.style.opacity = 1 - ce; ch.style.maxHeight = (1-ce)*60 + 'px'; ch.style.marginTop = (1-ce)*8 + 'px';
+
+    // 제목은 각 그룹의 첫 카드 위를 따라감
+    [['tD',0],['tA',1]].forEach(([id,i]) => { const t = $(id); t.style.left = R[i].x + 'px'; t.style.top = (R[i].y - 32) + 'px'; });
+
+    // 카메라 : 계단 단계에서 화면을 벗어나지 않도록 살짝 줌아웃
+    const bottom = Math.max(H, R[4].y + R[4].h + 12);
+    const z = H / bottom;
+    inner.style.transform = `translateX(${W*base*(1-z)/2}px) scale(${base*z})`;
+
+    // 00 → A1 → … → A4 연결 (아래→위 를 오른쪽→왼쪽 으로)
+    for (let i=0;i<4;i++){
+      const r = R[i], n = R[i+1];
+      const s = [lerp(r.x+r.w/2, r.x+r.w, ey), lerp(r.y+r.h, r.y+r.h/2, ey)];
+      const t = [lerp(n.x+n.w/2, n.x, ey),    lerp(n.y, n.y+n.h/2, ey)];
+      const dx = t[0]-s[0], dy = t[1]-s[1], L = Math.hypot(dx,dy) || 1;
+      setW('w'+i, line([s, [t[0]-dx/L*2, t[1]-dy/L*2]]));
+    }
+
+    // tree-ansformer / 구린내 주의보 등장
+    const rv = i => ease(seg(s, 1.6 + i*.25, 2.1 + i*.25));
+    // 제목은 각 열(B: 0–560, C: 640–1200)의 가운데
+    [['tB',280],['tC',920]].forEach(([id,x]) => { const el = $(id), t = rv(0); el.style.opacity = t; el.style.left = x+'px'; el.style.transform = 'translateX(-50%)'; el.style.top = (208 + (1-t)*10)+'px'; });
+    [B, C].forEach(col => col.forEach((el,i) => { const t = rv(i); el.style.opacity = t; el.style.transform = `translateY(${(1-t)*16}px)`; }));
+    const d0 = hX(0) + hw/2;
+    setW('w00b', cut([[d0, HR.y+HR.h],[d0, colY[0]-2]], rv(0)));
+    for (let i=0;i<3;i++){
+      const t = rv(i+1);
+      setW('wb'+(i+1), cut([[280, colY[i]+CH],[280, colY[i+1]-2]], t));
+      setW('wc'+(i+1), cut([[920, colY[i]+CH],[920, colY[i+1]-2]], t));
+    }
+
+    // 예측 데이터 : A4 → B4(우측으로 진입), A4 → C1
+    const cx = hX(4) + hw/2, by = HR.y + HR.h, busY = 196;
+    const td = ease(seg(s, 3.1, 3.6));
+    setW('wdC', cut([[cx, by],[cx, colY[0]-2]], clamp(td*3)));
+    setW('wdB', cut([[cx, by],[cx, busY],[600, busY],[600, colY[3]+CH/2],[563, colY[3]+CH/2]], td));
+    const dl = $('dl'); dl.style.left = '700px'; dl.style.top = busY+'px'; dl.style.opacity = clamp((td - .25) * 4);
+  }
+
+  const endY = () => sec.offsetTop + sec.offsetHeight - innerHeight;
+  const go = $('go');
+  function update(){
+    const r = sec.getBoundingClientRect();
+    render(clamp(-r.top / (sec.offsetHeight - innerHeight)));
+    const atEnd = scrollY >= endY() - 2;
+    go.classList.toggle('up', atEnd);
+    go.setAttribute('aria-label', atEnd ? '처음으로 되감기' : '끝까지 재생');
+  }
+  go.addEventListener('click', () => play(go.classList.contains('up') ? -1 : 1));
+  function resize(){
+    const wrap = $('stageWrap');
+    base = Math.min((innerWidth - 48) / W, (wrap.clientHeight - 32) / H, 1.15);
+    fit.style.width = W*base + 'px'; fit.style.height = H*base + 'px';
+    update();
+  }
+
+  /* ---- 스크롤 한 번 → 끝(또는 처음)까지 일정한 속도로 자동 재생 ---- */
+  let raf = null, dir = 0;
+  function play(d){
+    if (raf && d === dir) return;
+    cancelAnimationFrame(raf); dir = d;
+    const from = scrollY, to = d > 0 ? endY() : 0;
+    const dur = Math.max(400, PLAY_MS * Math.abs(to - from) / (sec.offsetHeight - innerHeight));
+    const t0 = performance.now();
+    const step = now => {
+      const t = clamp((now - t0) / dur);
+      scrollTo(0, lerp(from, to, t));
+      if (t < 1) raf = requestAnimationFrame(step); else { raf = null; dir = 0; }
+    };
+    raf = requestAnimationFrame(step);
+  }
+  // 이 구간(페이지 맨 위 ~ 연출 끝) 안에서만 가로챔. 끝을 지나면 평소처럼 스크롤
+  const inZone = d => d > 0 ? scrollY < endY() - 1 : (scrollY > 1 && scrollY <= endY() + 1);
+  addEventListener('wheel', e => {
+    const d = Math.sign(e.deltaY); if (!d) return;
+    if (raf) { e.preventDefault(); if (d !== dir) play(d); return; }
+    if (inZone(d)) { e.preventDefault(); play(d); }
+  }, {passive:false});
+  let ty = null;
+  addEventListener('touchstart', e => { ty = e.touches[0].clientY; }, {passive:true});
+  addEventListener('touchmove', e => {
+    if (ty === null) return;
+    const dy = ty - e.touches[0].clientY; if (Math.abs(dy) < 8) return;
+    const d = Math.sign(dy);
+    if (raf || inZone(d)) { e.preventDefault(); play(d); ty = null; }
+  }, {passive:false});
+  addEventListener('keydown', e => {
+    const down = ['ArrowDown','PageDown',' '].includes(e.key), up = ['ArrowUp','PageUp'].includes(e.key);
+    if (!down && !up) return;
+    const d = down ? 1 : -1;
+    if (raf || inZone(d)) { e.preventDefault(); play(d); }
+  });
+
+  addEventListener('scroll', () => requestAnimationFrame(update), {passive:true});
+  addEventListener('resize', resize);
+  document.fonts && document.fonts.ready.then(update);
+  resize();
+})();
+</script>
+</body>
+</html>

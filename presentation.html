@@ -462,16 +462,13 @@ const tank=(spec)=>{const w=spec?320:230,h=spec?150:100;return `<rect x="${AX-w/
 $('atree').innerHTML=`<g class="pt"><rect x="440" y="${GY}" width="720" height="210" fill="#0b0b0b"/><line x1="440" y1="${GY}" x2="1160" y2="${GY}" stroke="#fff" stroke-width="2"/></g>
 <g class="pt"><g class="md bs">${tank(false)}</g><g class="md sp">${tank(true)}</g></g>
 <g class="pt"><g class="md bs">${trunk(false)}</g><g class="md sp">${trunk(true)}</g></g>
-${RAD.map((r,i)=>`<g class="disc" style="transition-delay:${.5+i*.22}s"><g class="md bs">${disc(r,DY[i],false)}</g><g class="md sp">${disc(r,DY[i],true)}</g></g>`).join('')}
-<g class="pt"><circle cx="${AX+40}" cy="${DY[0]-34}" r="22" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 4"/><text x="${AX+40}" y="${DY[0]-30}" text-anchor="middle" font-size="11" font-weight="700" fill="#8c8c8c">둥지?</text></g>`;
+${RAD.map((r,i)=>`<g class="disc" style="transition-delay:${.5+i*.22}s"><g class="md bs">${disc(r,DY[i],false)}</g><g class="md sp">${disc(r,DY[i],true)}</g></g>`).join('')}`;
 const AB=[
 {t:'그늘 형성',sub:'판의 투명도',b:'반투명 재료를 사용한 판',s:'재료의 투명도를 높인 판 · 일사량, 일조량에 비례',a:[AX-120,DY[1]],as:[AX-120,DY[1]-RAD[1]*.42],x:60,y:200,side:'L'},
 {t:'빗물 집수 및 저류',sub:'판의 각도',b:'각도가 수평(0°)인 판',s:'최대 상향 45°로 기울어진 판 · 강수량에 비례',a:[AX-RAD[2],DY[2]],as:[AX-RAD[2],DY[2]-RAD[2]*.42],x:60,y:350,side:'L'},
 {t:'증산 냉각',sub:'판 밑쪽 구멍',b:'판의 밑쪽 구멍이 4개인 판',s:'구멍이 4개보다 많은 판 · 온도, 습도, 풍속에 비례',a:[AX-90,DY[3]+20],as:[AX-RAD[3]*.32,DY[3]+12-RAD[3]*.42*.18],x:60,y:500,side:'L'},
 {t:'뿌리 저수조',sub:'물관 · 물관2 연결',b:'강수량에 비례한 크기의 저수조',s:'침수 지역에서 큰 역할을 기대',a:[AX-120,GY+95],as:[AX-150,GY+120],x:60,y:660,side:'L'},
-{t:'조류 둥지',sub:'구상 중',b:'형태와 위치 검토 중',s:'',a:[AX+62,DY[0]-34],x:1210,y:140,side:'R'},
 {t:'물관 (증산 작용)',sub:'판 속 관',b:'판 속을 지나는 물길이자 나무의 가지 역할',s:'판이 투명해 물관이 눈에 보인다',a:[AX+110,DY[1]+8],as:[AX+70,DY[1]-40],x:1210,y:290,side:'R'},
-{t:'공기 청정',sub:'줄기 둘레',b:'줄기의 둘레가 얇은 가로수',s:'줄기의 둘레가 두꺼운 가로수 · 이산화탄소/이산화질소 농도에 비례',a:[AX+6,DY[2]+62],as:[AX+17,DY[2]+62],x:1210,y:460,side:'R'},
 {t:'물관2 (빗물 집수)',sub:'줄기 속 관',b:'판에 모인 빗물을 줄기 속 관으로 내려보낸다',s:'뿌리 저수조와 연결된다',a:[AX+6,GY-30],x:1210,y:650,side:'R'}];
 $('aboxes').innerHTML=AB.map((g,i)=>`<div class="ab" id="ab${i}" style="left:${g.x}px;top:${g.y}px"><h3>${esc(g.t)}<small>${esc(g.sub)}</small></h3><p><b>기준</b>${esc(g.b)}</p>${g.s?`<p class="s"><b>특화</b>${esc(g.s)}</p>`:''}</div>`).join('');
 const drawA=(anim,keepBoxes)=>{const sp=$('tree').dataset.m==='spec';if(anim&&!keepBoxes)document.querySelectorAll('.ab').forEach(b=>b.classList.remove('in'));const items=AB.map((g,i)=>{const b=rel($('ab'+i));const x1=g.side==='L'?g.x+330:g.x,y1=b.y+24;const [x2,y2]=g.a;const mx=g.side==='L'?x1+36:x1-36;return {P:[[x2,y2],[mx,y1],[x1,y1]]}});leadAnim('alines',items,anim,keepBoxes?0:1500,keepBoxes?60:300,i=>$('ab'+i).classList.add('in'))};

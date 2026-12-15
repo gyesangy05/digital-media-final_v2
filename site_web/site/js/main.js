@@ -87,7 +87,8 @@ const center = trees.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplySca
 }
 const treeSet = makeTrees(scene, trees);
 const look = makeLook({ renderer, scene, cam, hemi, sun, low: LOW });
-const traffic = makeTraffic(scene, paths, LOW);
+const [vehGltf, pplGltf] = await Promise.all(['vehicles', 'people'].map(n => new GLTFLoader().loadAsync(`assets/model/${n}.glb`)));   // 차·사람 모형 (Rhino 차량모델·사람모델 레이어)
+const traffic = makeTraffic(scene, paths, LOW, vehGltf, pplGltf);
 const weather = makeWeather({ scene, renderer, cam, trees, low: LOW });
 weather.setEnv(goal());
 on((s, patch) => { if ('weather' in patch || 'time' in patch || 'noTrees' in patch) weather.setEnv(goal()); });

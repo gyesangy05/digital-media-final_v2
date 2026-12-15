@@ -18,54 +18,47 @@ function track(pts) {
   return { len, at, p, L };
 }
 
-// ---- 모형: 길이 방향 = +z, 폭 = x. 부위별(차체색·유리·검정·전조등·후미등·적재함) 형상 ----
-const box = (w, h, l, x, y, z) => new THREE.BoxGeometry(w, h, l).translate(x, y, z);
-function side(pts, w) {                                // 옆모습 윤곽(x=앞뒤, y=높이)을 폭만큼 밀어냄
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))),
-    { depth: w, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 });
-  return g.translate(0, 0, -w / 2).rotateY(-Math.PI / 2);   // 윤곽의 +x → +z(앞)
-}
-function wheels(r, x, zs) {
-  const out = [];
-  for (const z of zs) for (const s of [-1, 1]) out.push(new THREE.CylinderGeometry(r, r, 0.24, 14).rotateZ(Math.PI / 2).translate(s * x, r, z));
+// ---- 모형: glb(assets/model/vehicles.glb, people.glb)의 노드 이름 = <모델>_<부위>. 길이 방향 = +z(glb의 앞 -Z를 돌림) ----
+const M = a => a.length === 1 ? a[0] : mergeGeometries(a.map(g => g.index ? g.toNonIndexed() : g));
+const FLIP = new THREE.Matrix4().makeRotationY(Math.PI);
+// → { 모델: { 부위: [{ geo, color, at }] } }. 프리미티브마다 한 항목, geo는 모델 원점(차체·몸통 노드 위치) 기준, at = 노드 원점(다리면 엉덩이)
+function pieces(gltf) {
+  const root = gltf.scene, org = { umbrella: new THREE.Vector3() }, out = {};
+  root.updateMatrixWorld(true);
+  root.children.forEach(o => { const m = o.name.match(/^(.+)_(body|torso)$/); if (m) org[m[1]] = o.position.clone(); });
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    let n = o; while (n.parent !== root) n = n.parent;                 // 프리미티브가 여럿이면 노드 = 그룹
+    const model = Object.keys(org).find(k => n.name === k || n.name.startsWith(k + '_'));
+    if (!model) return;
+    const p = org[model], part = n.name.slice(model.length + 1) || model;
+    ((out[model] ??= {})[part] ??= []).push({
+      geo: o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-p.x, -p.y, -p.z).applyMatrix4(FLIP),
+      color: o.material.color.clone(), at: n.position.clone().sub(p).applyMatrix4(FLIP) });
+  });
   return out;
 }
-const lamps = (W, y, z, w = 0.36) => [-1, 1].map(s => box(w, 0.13, 0.06, s * (W / 2 - 0.3), y, z));
-const M = a => mergeGeometries(a.map(g => g.index ? g.toNonIndexed() : g));
-
-const MODELS = [
-  { name: 'car', len: 4.6, p: 0.72, cols: ['#e9e6df', '#6c7378', '#2f3a45', '#a8443a', '#d8c9a5', '#3c5a7a', '#1f2224'], vmax: [10, 13],
-    parts: () => { const W = 1.82; return {
-      paint: M([side([[-2.3, .3], [2.3, .3], [2.32, .62], [2.2, .86], [1.2, .98], [-2, 1], [-2.3, .94]], W), box(W - .2, .06, 1.55, 0, 1.41, -.37)]),
-      glass: M([side([[1.2, .97], [.45, 1.39], [-1.2, 1.39], [-1.95, .99]], W - .16)]),
-      dark: M([...wheels(.33, W / 2 - .1, [1.45, -1.45]), box(W - .1, .16, .12, 0, .36, 2.3), box(W - .1, .16, .12, 0, .36, -2.3)]),
-      head: M(lamps(W, .72, 2.31)), tail: M(lamps(W, .82, -2.31)) }; } },
-  { name: 'bus', len: 11, p: 0.12, cols: ['#3f8a6a', '#3a6aa8', '#c9482f'], vmax: [8, 10],
-    parts: () => { const W = 2.5, L = 11; return {
-      paint: M([box(W, .9, L, 0, .8, 0), box(W, .42, L, 0, 2.86, 0)]),
-      glass: M([box(W - .04, 1.4, L - .04, 0, 1.95, 0)]),
-      dark: M([...wheels(.5, W / 2 - .12, [3.7, -3.4]), box(W, .2, .1, 0, .4, L / 2)]),
-      head: M(lamps(W, .75, L / 2 + .01, .4)), tail: M(lamps(W, .9, -L / 2 - .01, .3)) }; } },
-  { name: 'truck', len: 7, p: 0.16, cols: ['#d2d0c8', '#4f6a7c', '#b5553c', '#2f5d48'], vmax: [8, 11], cargo: true,
-    parts: () => { const W = 2.35; return {
-      paint: M([box(W, 1.1, 1.6, 0, .95, 2.7), box(W - .1, .22, 1.5, 0, 2.4, 2.7)]),
-      glass: M([box(W - .12, .78, 1.56, 0, 1.9, 2.72)]),
-      cargo: M([box(W + .05, 2.4, 5.1, 0, 1.75, -.95)]),
-      dark: M([...wheels(.45, W / 2 - .1, [2.5, -1.6, -2.7]), box(W, .25, .3, 0, .5, -.1)]),
-      head: M(lamps(W, .7, 3.51)), tail: M(lamps(W, .75, -3.51, .3)) }; } },
+const PART = { body: 'paint', glass: 'glass', tire: 'dark', headlight: 'head', taillight: 'tail', cargo: 'cargo' };
+const MODELS = [   // p = 차종 비율, cols = 차체 색 후보 (패널 그림처럼 밝은 회백색 위주)
+  { name: 'sedan', p: 0.42, cols: ['#e1e0dc', '#e1e0dc', '#c4c5c2', '#d9d2c3', '#8b9196', '#5e6a73', '#a35c4c'], vmax: [10, 13] },
+  { name: 'suv', p: 0.2, cols: ['#bfc0be', '#e4e2dc', '#6f777c', '#3f4a54'], vmax: [10, 13] },
+  { name: 'taxi', p: 0.1, cols: ['#d6804a'], vmax: [10, 13] },
+  { name: 'bus', p: 0.12, cols: ['#5078aa', '#4f8a6c'], vmax: [8, 10] },
+  { name: 'truck', p: 0.16, cols: ['#e8e6e0', '#bcc4c8', '#6f8aa0'], vmax: [8, 11] },
 ];
 
-// 사람: 다리 둘(엉덩이에서 흔듦) + 몸통·팔 + 머리 + 머리카락 + 우산
-const PERSON = {
-  leg: new THREE.BoxGeometry(0.13, 0.82, 0.15).translate(0, -0.41, 0),
-  torso: M([new THREE.CylinderGeometry(0.2, 0.16, 0.6, 10).scale(1, 1, 0.62).translate(0, 1.16, 0),
-    ...[-1, 1].map(s => new THREE.CylinderGeometry(0.05, 0.045, 0.58, 6).rotateZ(s * 0.08).translate(s * 0.25, 1.13, 0))]),
-  head: new THREE.SphereGeometry(0.11, 12, 10).translate(0, 1.6, 0),
-  hair: new THREE.SphereGeometry(0.117, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 1.61, -0.01),
-  umb: M([new THREE.ConeGeometry(0.62, 0.28, 12, 1, true).translate(0, 2.02, 0), new THREE.CylinderGeometry(0.012, 0.012, 0.75, 4).translate(0, 1.6, 0.18)]),
+// 사람 옷 색: 사람마다 아래 후보에서 고름 (첫 색 = 패널 그림의 색). 한 색만 남기면 모두 그 색이 됨
+const SKIN = ['#d7af91', '#c89b78', '#e2bfa0', '#a8775a'], HAIR = ['#302928', '#1d1a18', '#4a3a2e', '#8a8580'];
+const PEOPLE = {
+  walk_man: { p: 0.6, hand: [-0.119, 1.601, 0.176],            // 우산 쥐는 손 (manifest.json umbrellaHandLocal, 앞을 돌린 값)
+    color: { torso: 'top', leg_l: 'bottom', leg_r: 'bottom', head: 'skin', hair: 'hair' },
+    pal: { top: ['#ecece8', '#c9d4d8', '#7d8f99', '#d9b26a', '#6f8f6a', '#b8695a'], bottom: ['#232326', '#3e4a5c', '#6b625a', '#8b8378'], skin: SKIN, hair: HAIR } },
+  stand_woman: { p: 0.4, hand: [-0.189, 1.263, 0.158],
+    color: { torso: 'top', legs: 'bottom', prop: 'bag', head: 'skin', hair: 'hair' },
+    pal: { top: ['#eeece6', '#e3c7b8', '#c9d4d8', '#2d3a5f'], bottom: ['#788ca0', '#aa5537', '#4a4f57', '#c8bca6'], bag: ['#cdb48c', '#2f3438', '#8a5a44'], skin: SKIN, hair: HAIR } },
 };
 
-export function makeTraffic(scene, paths, low) {
+export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
   const lanes = paths.lanes.map(l => track(l.pts)), walks = paths.walks.map(w => track(w.pts));
   const trees = paths.trees.map(p => new THREE.Vector3(...p));
   const group = new THREE.Group(); group.name = 'traffic'; scene.add(group);
@@ -211,8 +204,11 @@ export function makeTraffic(scene, paths, low) {
   const NC = low ? 30 : 80;
   const types = [];
   for (let n = 0; n < NC; n++) { let x = Math.random(), t = 0; while (x > MODELS[t].p && t < MODELS.length - 1) x -= MODELS[t++].p; types.push(t); }
+  const V = pieces(vehGltf);
   const meshes = MODELS.map((md, t) => {
-    const parts = md.parts(), count = Math.max(1, types.filter(x => x === t).length), out = {};
+    const parts = {}, count = Math.max(1, types.filter(x => x === t).length), out = {}, b = new THREE.Box3();
+    for (const k in V[md.name]) { parts[PART[k]] = M(V[md.name][k].map(e => e.geo)); parts[PART[k]].computeBoundingBox(); b.union(parts[PART[k]].boundingBox); }
+    md.len = b.max.z - b.min.z;
     for (const k in parts) { const im = new THREE.InstancedMesh(parts[k], MAT[k], count); im.castShadow = k !== 'head' && k !== 'tail'; group.add(im); out[k] = im; }
     return out;
   });
@@ -259,15 +255,28 @@ export function makeTraffic(scene, paths, low) {
     spray.geometry.attributes.position.needsUpdate = true;
   }
 
-  // ---- 사람 ----
-  const NP = low ? 40 : 120;
-  const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, NP); im.castShadow = true; group.add(im); return im; };
-  const legL = mk(PERSON.leg, std({ roughness: 0.8 })), legR = mk(PERSON.leg, legL.material);
-  const torso = mk(PERSON.torso, std({ roughness: 0.85 })), head = mk(PERSON.head, std({ roughness: 0.7 }));
-  const hair = mk(PERSON.hair, std({ roughness: 0.9 })), umb = mk(PERSON.umb, std({ roughness: 0.6, side: THREE.DoubleSide }));
-  const SHIRT = ['#f1eee6', '#c9d4d8', '#7d8f99', '#2f3438', '#b8695a', '#d9b26a', '#6f8f6a', '#e3c7b8'];
-  const PANTS = ['#2b3036', '#3e4a5c', '#6b625a', '#1f2124', '#8b8378'];
-  const SKIN = ['#f0d2b6', '#e2b796', '#c99a76', '#a8775a'], HAIR = ['#1d1a18', '#2d2420', '#4a3a2e', '#8a8580'];
+  // ---- 사람: 걷는 남자(다리를 엉덩이에서 흔듦)와 서 있는 여자(치마라 다리 통째) ----
+  const NP = low ? 40 : 120, P = pieces(pplGltf);
+  const choose = a => Math.random() < 0.4 ? a[0] : pick(a);              // 그림의 색이 자주 나오게
+  const kinds = Array.from({ length: NP }, () => Math.random() < PEOPLE.walk_man.p ? 'walk_man' : 'stand_woman');
+  const parts = {};                                                       // 종류 → [{ im, follow: base|L|R, key, towel }]
+  for (const kind in PEOPLE) {
+    const cfg = PEOPLE[kind], src = P[kind], count = Math.max(1, kinds.filter(x => x === kind).length);
+    const hip = { L: src.leg_l?.[0].at, R: src.leg_r?.[0].at };
+    parts[kind] = [];
+    for (const part in src) src[part].forEach((e, i) => {
+      // 신발 프리미티브 순서 = 왼쪽, 오른쪽 다리 (manifest.json shoePrimitives)
+      const follow = part === 'leg_l' || (part === 'shoes' && hip.L && i === 0) ? 'L' : part === 'leg_r' || (part === 'shoes' && hip.R && i === 1) ? 'R' : 'base';
+      const geo = follow === 'base' ? e.geo : e.geo.clone().translate(-hip[follow].x, -hip[follow].y, -hip[follow].z);
+      const key = cfg.color[part], im = new THREE.InstancedMesh(geo, std({ color: key ? '#ffffff' : e.color, roughness: 0.85 }), count);
+      im.castShadow = true; group.add(im);
+      parts[kind].push({ im, follow, key, towel: kind === 'walk_man' && part === 'prop' && i === 1 });
+    });
+    cfg.hip = hip; cfg.at = new THREE.Vector3(...cfg.hand);
+  }
+  const umb = new THREE.InstancedMesh(P.umbrella.umbrella[0].geo, std({ roughness: 0.6, side: THREE.DoubleSide }), NP);
+  umb.castShadow = true; umb.frustumCulled = false; group.add(umb);   // 첫 프레임엔 전부 숨김 → 경계구가 0으로 굳어 늘 잘려 보이지 않던 문제
+  const pidx = { walk_man: 0, stand_woman: 0 };
   const UMB = ['#2f3438', '#3a5f8a', '#a8443a', '#e3d9c4', '#5b7d64'];
   const people = [];
   const walkTotal = walks.reduce((a, w) => a + w.len, 0);
@@ -286,10 +295,11 @@ export function makeTraffic(scene, paths, low) {
     if (spot) wi = spot.wi;
     people.push({ wi, s: rnd(0, walks[wi].len), d: Math.random() < 0.5 ? 1 : -1, v: rnd(0.8, 1.4), side: rnd(-0.6, 0.6),
       spot, g: 0, show: Math.random(), vis: 0, ph: rnd(0, 6.28), sc: rnd(0.92, 1.08) });
-    const pc = new THREE.Color(pick(PANTS));
-    legL.setColorAt(n, pc); legR.setColorAt(n, pc);
-    torso.setColorAt(n, new THREE.Color(pick(SHIRT))); head.setColorAt(n, new THREE.Color(pick(SKIN)));
-    hair.setColorAt(n, new THREE.Color(pick(HAIR))); umb.setColorAt(n, new THREE.Color(pick(UMB)));
+    const kind = kinds[n], k = pidx[kind]++, pal = PEOPLE[kind].pal, col = {};
+    people[n].kind = kind; people[n].k = k;
+    for (const key in pal) col[key] = new THREE.Color(choose(pal[key]));
+    for (const pc of parts[kind]) if (pc.key) pc.im.setColorAt(k, col[pc.key]);
+    umb.setColorAt(n, new THREE.Color(pick(UMB)));
   }
 
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), q = new THREE.Quaternion(),
@@ -382,17 +392,21 @@ export function makeTraffic(scene, paths, low) {
       const want = p.show < c.people ? 1 : 0;
       const far = target && pos.distanceTo(target) > 140;
       p.vis = far ? want : p.vis + (want - p.vis) * Math.min(1, dt * 0.8);
-      if (p.vis < 0.02) { for (const im of [legL, legR, torso, head, hair, umb]) im.setMatrixAt(n, zero); return; }
+      const pp = parts[p.kind], cfg = PEOPLE[p.kind];
+      if (p.vis < 0.02) { for (const pc of pp) pc.im.setMatrixAt(p.k, zero); umb.setMatrixAt(n, zero); return; }
       p.ph += p.v * c.walkSpeed * moving * dt * 5.5;
       const sw = Math.sin(p.ph) * 0.45 * moving * Math.min(1, c.walkSpeed * 2);
       yaw(dir);
       base.compose(pos.setY(pos.y + Math.abs(Math.cos(p.ph)) * 0.03 * moving), q, sc.setScalar(p.sc * p.vis));
-      legL.setMatrixAt(n, m.multiplyMatrices(base, loc.makeRotationX(sw).setPosition(-0.09, 0.86, 0)));
-      legR.setMatrixAt(n, m.multiplyMatrices(base, loc.makeRotationX(-sw).setPosition(0.09, 0.86, 0)));
-      torso.setMatrixAt(n, base); head.setMatrixAt(n, base); hair.setMatrixAt(n, base);
-      umb.setMatrixAt(n, us > 0.01 ? m.multiplyMatrices(base, loc.makeScale(us, us, us)) : zero);
+      for (const pc of pp) {
+        if (pc.towel && us > 0.01) pc.im.setMatrixAt(p.k, zero);           // 우산을 쓰면 땀 닦던 수건은 숨김
+        else if (pc.follow === 'base') pc.im.setMatrixAt(p.k, base);
+        else pc.im.setMatrixAt(p.k, m.multiplyMatrices(base, loc.makeRotationX(pc.follow === 'L' ? sw : -sw).setPosition(cfg.hip[pc.follow])));
+      }
+      umb.setMatrixAt(n, us > 0.01 ? m.multiplyMatrices(base, loc.makeScale(us, us, us).setPosition(cfg.at)) : zero);
     });
-    for (const im of [legL, legR, torso, head, hair, umb]) im.instanceMatrix.needsUpdate = true;
+    for (const kind in parts) for (const pc of parts[kind]) pc.im.instanceMatrix.needsUpdate = true;
+    umb.instanceMatrix.needsUpdate = true;
   }
   update({ carSpeed: 0, sink: 0, people: 0, umbrella: 0, gather: 0, walkSpeed: 0, night: 0 }, 0, true);
   return { group, update, attach, cars, people, zones, stops, phase };

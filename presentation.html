@@ -211,47 +211,24 @@ body{color:var(--body);font:400 16px/1.5 "Pretendard Variable",Pretendard,-apple
 .fb h3 i{font-style:normal;font-size:12px;font-weight:700;color:#000;background:var(--acc);border-radius:999px;padding:1px 8px}
 .fb li{list-style:none;font-size:12.8px;line-height:1.5;color:var(--body);padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fb li b{color:#fff;font-weight:700;margin-right:6px}
-/* artificial tree */
-#tree{left:0;top:0;width:1600px;height:900px}
+/* artificial tree — single GH baseline */
+#th{left:72px;top:56px}
+#vp:has(#tree:not(.off)) #cv{position:absolute;left:50%;top:50%;margin-left:-800px;margin-top:-450px}
+#tree{left:0;top:0;width:1600px;height:900px;pointer-events:none}
 #tree>svg{position:absolute;inset:0;width:100%;height:100%}
-#tree .pt{opacity:0;transition:opacity .9s ease}
+#tree .pt{opacity:0;transition:opacity .75s ease}
 #tree.on .pt{opacity:1}
-#tree .disc{opacity:0;transform:translateY(-90px);transition:opacity .8s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
+#tree .disc{opacity:0;transform:translateY(-16px);transition:opacity .55s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
 #tree.on .disc{opacity:1;transform:none}
-#tree .md{transition:opacity .8s ease}
-#tree .md.sp{display:none}
-#tree>svg,#aboxes{transition:opacity .6s ease}
-#tree[data-m="morph"]>svg,#tree[data-m="morph"] #aboxes{opacity:0;pointer-events:none}
-#morph{position:absolute;left:72px;top:170px;width:1456px;height:680px;opacity:0;pointer-events:none;transition:opacity .6s ease}
-#tree[data-m="morph"] #morph{opacity:1;pointer-events:auto}
-#mfig{position:absolute;left:0;top:0;width:928px;height:680px;background:#0b0b0b;border:1px solid #2c2c2c;border-radius:22px;overflow:hidden}
-#msv{width:100%;height:100%}
-#mctl{position:absolute;left:980px;top:0;width:476px;display:flex;flex-direction:column;gap:20px}
-#mctl .mg p{font-size:14px;font-weight:700;color:#fff;margin-bottom:10px}
-.mch{display:flex;flex-wrap:wrap;gap:8px}
-.mch button{height:40px;padding:0 18px;border:1px solid #2c2c2c;border-radius:999px;background:#111;color:var(--body);font:600 14px/1 inherit;font-family:inherit;cursor:pointer}
-.mch button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#000}
-.msl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
-.msl label{font-size:14px;font-weight:700;color:#fff}.msl output{font-size:14px;color:var(--acc);font-variant-numeric:tabular-nums}
-.msl input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:26px}
-.mch button:focus-visible,.msl input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.mnote{font-size:13px;color:var(--sub);line-height:1.55}
-.ab{position:absolute;width:330px;background:#111;border:1px solid #2c2c2c;border-radius:22px;padding:13px 17px;opacity:0;transform:translateY(14px);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.8,.2,1),border-color .3s}
+.ab{position:absolute;width:318px;min-height:86px;background:#111;border:1px solid #2c2c2c;border-radius:17px;padding:13px 17px;opacity:0;transform:translateY(11px);transition:opacity .45s ease,transform .45s ease}
 .ab.in{opacity:1;transform:none}
-.ab h3{font-size:16px;font-weight:800;color:#fff;margin-bottom:5px}
-.ab h3 small{font-size:12px;font-weight:600;color:var(--sub);margin-left:6px}
-.ab p{font-size:12.8px;line-height:1.5;color:var(--body)}
-.ab p b{color:#fff;font-weight:700;margin-right:6px}
-.ab p.s b{color:var(--acc)}
-#tree[data-m="spec"] .ab .s{color:#fff}
-#tree .al path{fill:none;stroke:#fff;stroke-width:1.3;stroke-dasharray:4 5}
-#tree .al circle{fill:var(--acc)}
-
-#mtog{position:absolute;right:72px;top:62px;display:flex;background:#111;border:1px solid #2c2c2c;border-radius:999px;padding:4px;opacity:0;transition:opacity .6s}
-#tree.on #mtog{opacity:1}
-#mtog button{height:40px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--sub);font:700 15px inherit;font-family:inherit;cursor:pointer}
-#mtog button[aria-pressed="true"]{background:var(--acc);color:#000}
-#mtog button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ab h3{font-size:17px;font-weight:800;color:var(--tc);margin-bottom:4px}
+.ab p{font-size:14px;line-height:1.55;color:var(--body)}
+#tree .al path{fill:none;stroke:#a0aaa0;stroke-width:1.2;stroke-dasharray:4 5}
+#tree .al circle{fill:#e0ebdf}
+#tree .key{fill:#b5beb8;font-size:15px;font-weight:600}
+#tree .subkey{fill:#8c968e;font-size:13px}
+@media(prefers-reduced-motion:reduce){#tree .pt,#tree .disc,#tree .ab{transition:none}}
 </style>
 </head>
 <body>
@@ -326,17 +303,8 @@ body{color:var(--body);font:400 16px/1.5 "Pretendard Variable",Pretendard,-apple
 
 <div id="nh" class="a off"><h2>자연 가로수의 기능</h2><p>가로수 한 그루가 도시에서 하는 일 · 7개 분야 27가지</p></div>
 <div id="nat" class="a off"><svg viewBox="0 0 1600 900" aria-label="자연 가로수 그림과 기능 연결선"><g class="tp" id="ntree"></g><g class="nl" id="nlines"></g></svg><div id="nboxes"></div></div>
-<div id="th" class="a off"><h2>인공 가로수의 구조와 기능</h2><p>하나의 원통형 줄기에 수평 판을 적층한 기준 모델과, 판 모양 · 실루엣 · 층 수 · 회전으로 바뀌는 형태 변형 가능성을 함께 본다.</p></div>
-<div id="tree" class="a off" data-m="base"><svg viewBox="0 0 1600 900" aria-label="원형 판이 줄기에 꽂힌 인공 가로수와 부위별 기능"><g id="atree"></g><g class="al" id="alines"></g></svg><div id="aboxes"></div>
-<div id="mtog" role="group" aria-label="모델 전환"><button type="button" data-m="base" aria-pressed="true">기준 모델</button><button type="button" data-m="morph" aria-pressed="false">형태 변형 가능성</button></div>
-<div id="morph"><div id="mfig"><svg id="msv" viewBox="0 0 928 680" role="img" aria-label="수평 판을 층층이 쌓은 인공 가로수 형태 미리보기"></svg></div>
-<div id="mctl"><div class="mg"><p>판 모양</p><div class="mch" id="mshape"></div></div>
-<div class="mg"><p>실루엣</p><div class="mch" id="mprof"></div></div>
-<div class="msl"><label for="mcw">바닥 판 지름 · 수관 너비</label><output id="ocw"></output><input type="range" id="mcw" min="2" max="8" step="1" value="3"></div>
-<div class="msl"><label for="mn">층 수</label><output id="on_"></output><input type="range" id="mn" min="4" max="24" value="12"></div>
-<div class="msl"><label for="mtop">맨 위 크기</label><output id="otop"></output><input type="range" id="mtop" min="5" max="80" value="20"></div>
-<div class="msl"><label for="mtw">층마다 회전</label><output id="otw"></output><input type="range" id="mtw" min="0" max="30" value="8"></div>
-<p class="mnote">판 크기는 대체하는 나무의 수관 너비를 기준으로 하고, 위로 갈수록 작아진다. 높이 비율은 화면용이다.</p></div></div></div>
+<div id="th" class="a off"><h2>인공 가로수의 구조와 기능</h2><p>기준 모델 하나로 보는 그늘, 빗물 집수·저류, 냉각의 원리</p></div>
+<div id="tree" class="a off"><svg viewBox="0 0 1600 900" role="img" aria-label="반투명 슬래브, 최하단 냉각관, 지하 빗물 저장통을 포함한 인공 가로수 기준 모식도"><g id="atree"></g><g class="al" id="alines"></g></svg><div id="aboxes"></div></div>
 
 </div></div>
 <div id="pg"></div>
@@ -462,50 +430,32 @@ if(!anim){render(G.map(()=>1));items.forEach((o,i)=>onBox(i));return}
 const t0=performance.now();const f=now=>{const el=now-t0;const us=G.map((_,i)=>(el-startAt-i*gap)/520);us.forEach((u,i)=>{if(u>=1&&!done.has(i)){done.add(i);onBox(i)}});render(us);if(us.some(u=>u<1))raf2=requestAnimationFrame(f)};cancelAnimationFrame(raf2);raf2=requestAnimationFrame(f)};
 let raf2=0;
 const drawN=(anim)=>{if(anim)document.querySelectorAll('.fb').forEach(b=>b.classList.remove('in'));const items=NF.map((g,i)=>{const b=rel($('fb'+i));const x1=g.side==='L'?g.x+376:g.x,y1=b.y+28;const [x2,y2]=g.a;const mx=g.side==='L'?x1+40:x1-40;return {P:[[x2,y2],[mx,y1],[x1,y1]]}});leadAnim('nlines',items,anim,1100,330,i=>$('fb'+i).classList.add('in'))};
-/* artificial tree */
-const AX=800,GY=700,RAD=[140,170,200,230],DY=[245,370,495,620];
-const disc=(r,y,spec)=>{const ry=r*.2,lift=spec?r*.42:0,th=12;const holes=spec?8:4;const hs=Array.from({length:holes},(_,k)=>{const a=(k+.5)/holes*Math.PI;const hx=spec?AX+Math.cos(a)*r*.32:AX+Math.cos(a)*r*.62,hy=spec?y+th-lift*.18+Math.sin(a)*ry*.32:y+th+Math.sin(a)*ry*.62;return `<ellipse cx="${hx}" cy="${hy}" rx="5" ry="2.2" fill="#000" stroke="#c4efd6" stroke-width="1.2"/>`}).join('');
-const pipes=Array.from({length:spec?4:6},(_,k)=>{const a=k/6*Math.PI*2+.3;const ex=AX+Math.cos(a)*r*.86,ey=y-lift*.86+Math.sin(a)*ry*.86;return `<path d="M${AX} ${y} Q${(AX+ex)/2} ${y-lift*.5+Math.sin(a)*ry*.2} ${ex} ${ey}" fill="none" stroke="#c4efd6" stroke-width="2"/>`}).join('');
-const op=spec?.10:.32;
-if(!spec)return `<ellipse cx="${AX}" cy="${y+th}" rx="${r}" ry="${ry}" fill="#0d0d0d" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/>${hs}<path d="M${AX-r} ${y} L${AX-r} ${y+th} M${AX+r} ${y} L${AX+r} ${y+th}" stroke="#fff" stroke-width="1.5"/><ellipse cx="${AX}" cy="${y}" rx="${r}" ry="${ry}" fill="#fff" fill-opacity="${op}" stroke="#fff" stroke-width="1.8"/>${pipes}`;
-return `<ellipse cx="${AX}" cy="${y+th}" rx="${r*.18}" ry="${ry*.18}" fill="#0d0d0d"/>${hs}<path d="M${AX-r} ${y-lift} L${AX-r*.12} ${y+th} L${AX+r*.12} ${y+th} L${AX+r} ${y-lift}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/><path d="M${AX-r} ${y-lift} L${AX-r*.1} ${y} M${AX+r} ${y-lift} L${AX+r*.1} ${y}" stroke="#fff" stroke-width="1.8"/><ellipse cx="${AX}" cy="${y-lift}" rx="${r}" ry="${ry}" fill="#fff" fill-opacity="${op}" stroke="#fff" stroke-width="1.8"/>${pipes}`};
-const trunk=(spec)=>{const w=spec?34:18;return `<rect x="${AX-w/2}" y="${DY[0]-30}" width="${w}" height="${GY-DY[0]+30}" rx="${w/2}" fill="#161616" stroke="#fff" stroke-width="2"/><line x1="${AX-w/4}" y1="${DY[0]}" x2="${AX-w/4}" y2="${GY+60}" stroke="#c4efd6" stroke-width="3"/><line x1="${AX+w/4}" y1="${DY[0]-20}" x2="${AX+w/4}" y2="${GY+60}" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 5"/>`};
-const tank=(spec)=>{const w=spec?320:230,h=spec?150:100;return `<rect x="${AX-w/2}" y="${GY+50}" width="${w}" height="${h}" rx="18" fill="#0f1a16" stroke="#fff" stroke-width="2"/><rect x="${AX-w/2+8}" y="${GY+50+h*.35}" width="${w-16}" height="${h*.65-8}" rx="12" fill="#c4efd6" fill-opacity=".35"/>`};
-$('atree').innerHTML=`<g class="pt"><rect x="440" y="${GY}" width="720" height="210" fill="#0b0b0b"/><line x1="440" y1="${GY}" x2="1160" y2="${GY}" stroke="#fff" stroke-width="2"/></g>
-<g class="pt"><g class="md bs">${tank(false)}</g><g class="md sp">${tank(true)}</g></g>
-<g class="pt"><g class="md bs">${trunk(false)}</g><g class="md sp">${trunk(true)}</g></g>
-${RAD.map((r,i)=>`<g class="disc" style="transition-delay:${.5+i*.22}s"><g class="md bs">${disc(r,DY[i],false)}</g><g class="md sp">${disc(r,DY[i],true)}</g></g>`).join('')}`;
+/* artificial tree: schematic of the reservoir-equipped Grasshopper model */
+const AX=800,GY=667,DY=[230,282,334,386,438,490,542,594],RAD=[83,102,123,143,161,182,201,222];
+const structure="#774c31", rim="#bd8b63", collection="#76cde6", cooling="#f5bc77", crown="#3da260";
+const plate=(r,y,i)=>{
+  // Same symmetric profile family, scaled at each level. The drawing is not a dimensional export.
+  const d=`M${AX-r} ${y+8} Q${AX-r*.68} ${y-r*.20} ${AX-r*.08} ${y-r*.15} Q${AX+r*.46} ${y-r*.24} ${AX+r} ${y-8} Q${AX+r*.74} ${y+r*.13} ${AX+r*.12} ${y+r*.18} Q${AX-r*.56} ${y+r*.20} ${AX-r} ${y+8}Z`;
+  const low=i===DY.length-1;
+  const routes=Array.from({length:5},(_,k)=>{const a=-Math.PI/2+k*2*Math.PI/5;const ex=AX+Math.cos(a)*r*.72,ey=y+Math.sin(a)*r*.122;return `<path d="M${AX+13} ${y} L${ex} ${ey}" fill="none" stroke="${cooling}" stroke-width="2.4"/><circle cx="${ex}" cy="${ey}" r="2.8" fill="${cooling}"/>`}).join("");
+  return `<g class="disc" style="transition-delay:${.10+i*.065}s"><path d="${d}" transform="translate(0 7)" fill="#173825" stroke="#407653"/><path d="${d}" fill="${crown}" fill-opacity=".50" stroke="#8ac898" stroke-width="1.6"/><ellipse cx="${AX}" cy="${y}" rx="17" ry="5" fill="${structure}" stroke="${rim}"/>${low?`<g id="cooling-floor"><ellipse cx="${AX}" cy="${y}" rx="${r*.72}" ry="${r*.122}" fill="none" stroke="${cooling}" stroke-width="2.6"/>${routes}</g>`:""}</g>`;
+};
+$("atree").innerHTML=`<defs><marker id="tree-water-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8Z" fill="${collection}"/></marker></defs>
+<g class="pt"><rect x="473" y="${GY}" width="654" height="165" fill="#0f1613"/><line x1="473" y1="${GY}" x2="1127" y2="${GY}" stroke="#7a8b80" stroke-width="1.5"/><text x="481" y="${GY+22}" class="subkey">지면</text>
+<path d="M709 730v52a91 17 0 0 0 182 0v-52" fill="${structure}" fill-opacity=".25" stroke="${rim}" stroke-width="2"/><ellipse cx="800" cy="782" rx="91" ry="17" fill="${collection}" fill-opacity=".18"/><ellipse cx="800" cy="730" rx="91" ry="17" fill="#162c27" stroke="${rim}" stroke-width="2"/>
+<rect x="784" y="199" width="32" height="469" rx="13" fill="${structure}" stroke="${rim}" stroke-width="1.8"/></g>
+${RAD.map((r,i)=>plate(r,DY[i],i)).join("")}
+<g class="pt"><path d="M794 215V760" stroke="${collection}" stroke-width="3" fill="none" marker-end="url(#tree-water-arrow)"/><path d="M813 754V594" stroke="${cooling}" stroke-width="3" stroke-dasharray="5 4" fill="none"/><text x="478" y="855" class="key" fill="${collection}">↓ 집수·저류</text><text x="615" y="855" class="key" fill="${cooling}">┄ 냉각 급수</text><text x="820" y="855" class="subkey">Grasshopper 기준 모델 · 기능 모식도</text></g>`;
 const AB=[
-{t:'그늘 형성',sub:'판의 투명도',b:'반투명 재료를 사용한 판',s:'재료의 투명도를 높인 판 · 일사량, 일조량에 비례',a:[AX-120,DY[1]],as:[AX-120,DY[1]-RAD[1]*.42],x:60,y:200,side:'L'},
-{t:'빗물 집수 및 저류',sub:'판의 각도',b:'각도가 수평(0°)인 판',s:'최대 상향 45°로 기울어진 판 · 강수량에 비례',a:[AX-RAD[2],DY[2]],as:[AX-RAD[2],DY[2]-RAD[2]*.42],x:60,y:350,side:'L'},
-{t:'증산 냉각',sub:'판 밑쪽 구멍',b:'판의 밑쪽 구멍이 4개인 판',s:'구멍이 4개보다 많은 판 · 온도, 습도, 풍속에 비례',a:[AX-90,DY[3]+20],as:[AX-RAD[3]*.32,DY[3]+12-RAD[3]*.42*.18],x:60,y:500,side:'L'},
-{t:'뿌리 저수조',sub:'물관 · 물관2 연결',b:'강수량에 비례한 크기의 저수조',s:'침수 지역에서 큰 역할을 기대',a:[AX-120,GY+95],as:[AX-150,GY+120],x:60,y:660,side:'L'},
-{t:'물관 (증산 작용)',sub:'판 속 관',b:'판 속을 지나는 물길이자 나무의 가지 역할',s:'판이 투명해 물관이 눈에 보인다',a:[AX+110,DY[1]+8],as:[AX+70,DY[1]-40],x:1210,y:290,side:'R'},
-{t:'물관2 (빗물 집수)',sub:'줄기 속 관',b:'판에 모인 빗물을 줄기 속 관으로 내려보낸다',s:'뿌리 저수조와 연결된다',a:[AX+6,GY-30],x:1210,y:650,side:'R'}];
-$('aboxes').innerHTML=AB.map((g,i)=>`<div class="ab" id="ab${i}" style="left:${g.x}px;top:${g.y}px"><h3>${esc(g.t)}<small>${esc(g.sub)}</small></h3><p><b>기준</b>${esc(g.b)}</p>${g.s?`<p class="s"><b>특화</b>${esc(g.s)}</p>`:''}</div>`).join('');
-const drawA=(anim,keepBoxes)=>{const sp=$('tree').dataset.m==='spec';if(anim&&!keepBoxes)document.querySelectorAll('.ab').forEach(b=>b.classList.remove('in'));const items=AB.map((g,i)=>{const b=rel($('ab'+i));const x1=g.side==='L'?g.x+330:g.x,y1=b.y+24;const [x2,y2]=g.a;const mx=g.side==='L'?x1+36:x1-36;return {P:[[x2,y2],[mx,y1],[x1,y1]]}});leadAnim('alines',items,anim,keepBoxes?0:1500,keepBoxes?60:300,i=>$('ab'+i).classList.add('in'))};
-document.querySelectorAll('#mtog button').forEach(b=>b.onclick=()=>{$('tree').dataset.m=b.dataset.m;if(b.dataset.m==='morph')drawM();else drawA(true,false);document.querySelectorAll('#mtog button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'))});
-
-/* morph */
-const MS=[{k:'은행 · 돌기',n:72,hole:0,f:(a,i)=>i%3===0?1:.74},{k:'양버즘 · 불규칙 원',n:90,hole:0,f:a=>1+.1*Math.sin(3*a)+.06*Math.sin(7*a+1)},{k:'느티 · 고리',n:90,hole:.48,f:a=>1+.05*Math.sin(6*a)}];
-const MP=[{k:'원뿔',f:t=>1-t,lin:true},{k:'달걀',f:t=>Math.sin(Math.PI*(.25+.75*t))},{k:'우산',f:t=>Math.sin(Math.PI*(.15+.5*t))}];
-let msi=1,mpi=0;
-const mchips=(id,arr,get,set)=>{const el=$(id);el.innerHTML=arr.map((o,i)=>`<button type="button" aria-pressed="${i===get()}" data-i="${i}">${esc(o.k)}</button>`).join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>{set(+b.dataset.i);mchips(id,arr,get,set);drawM()})};
-mchips('mshape',MS,()=>msi,v=>msi=v);mchips('mprof',MP,()=>mpi,v=>mpi=v);
-function drawM(){const n=+$('mn').value,top=+$('mtop').value/100,tw=+$('mtw').value*Math.PI/180,cw=+$('mcw').value;
-$('on_').textContent=n+'층';$('otop').textContent=Math.round(top*100)+'%';$('otw').textContent=$('mtw').value+'°';$('ocw').textContent=cw+' m';
-const W=928,H=680,s=MS[msi],p=MP[mpi];const R=40+cw*22,TH=330,cx=W/2,cy=H*.66;
-const iso=(x,y,z)=>[cx+(x-y)*.866,cy+(x+y)*.5-z];const mx=Math.max(...Array.from({length:21},(_,j)=>p.f(j/20)));
-const [a1,b1]=iso(0,0,-40),[a2,b2]=iso(0,0,TH+30);
-let o=`<line x1="${a1}" y1="${b1}" x2="${a2}" y2="${b2}" stroke="#fff" stroke-width="7" stroke-linecap="round"/>`;
-for(let k=0;k<n;k++){const t=n===1?0:k/(n-1);const sc=p.lin?1-(1-top)*t:top+(1-top)*(p.f(t)/mx);const z=t*TH,rot=k*tw;
-const ring=m=>{let q=[];for(let i=0;i<s.n;i++){const a=i/s.n*Math.PI*2,r=R*sc*m*s.f(a,i);q.push(iso(r*Math.cos(a+rot),r*Math.sin(a+rot),z))}return 'M'+q.map(c=>c[0].toFixed(1)+','+c[1].toFixed(1)).join('L')+'Z'};
-let d=ring(1);if(s.hole)d+=ring(s.hole);
-o+=`<path d="${d}" fill="#c6f35b" fill-opacity="${(.06+.16*(1-t)).toFixed(2)}" fill-rule="evenodd" stroke="#fff" stroke-opacity="${(.45+.5*(1-t)).toFixed(2)}" stroke-width="1.3"/>`}
-const [l1x,l1y]=[cx-R*.866*1.12,cy+R*.62+34],[l2x,l2y]=[cx+R*.866*1.12,cy+R*.62+34];
-o+=`<line x1="${l1x}" y1="${l1y}" x2="${l2x}" y2="${l2y}" stroke="#c6f35b" stroke-width="1.5" stroke-dasharray="5 5"/><circle cx="${l1x}" cy="${l1y}" r="3.5" fill="#c6f35b"/><circle cx="${l2x}" cy="${l2y}" r="3.5" fill="#c6f35b"/><text x="${(l1x+l2x)/2}" y="${(l1y+l2y)/2+26}" text-anchor="middle" fill="#c6f35b" font-size="15" font-weight="700">수관 너비 ${cw} m</text>`;
-$('msv').innerHTML=o}
-['mn','mtop','mtw','mcw'].forEach(id=>$(id).addEventListener('input',drawM));drawM();
+  {t:"그늘을 만드는 반투명 판",b:"수종별 외곽선을 사용하고, 기존 가로수의 수관너비에 맞춰 판의 폭을 정한다.",p:[677,326],x:72,y:226,side:"L",c:"#97d6a3"},
+  {t:"빗물 집수",b:"기준 모델의 판 기울기는 5°. 판에 모인 물은 중심 줄기의 집수관으로 내려간다.",p:[631,444],x:72,y:399,side:"L",c:collection},
+  {t:"지하 빗물 저장통",b:"줄기를 타고 내려온 빗물을 지하 저장통에 모은다.",p:[718,777],x:72,y:655,side:"L",c:collection},
+  {t:"줄기와 판별 프레임",b:"중심 줄기와 프레임이 각 판을 지지한다. 판은 700 mm 간격으로 쌓는다.",p:[815,257],x:1210,y:233,side:"R",c:"#d6a481"},
+  {t:"냉각수관은 최하단 판에만",b:"방사형 수관 5개와 원형 관을 가장 아래 판 내부에 배치한다.",p:[958,587],x:1210,y:463,side:"R",c:cooling},
+  {t:"냉각 급수 경로",b:"줄기 내부의 별도 수직관이 최하단 판의 냉각수관으로 이어진다.",p:[813,639],x:1210,y:662,side:"R",c:cooling}
+];
+$("aboxes").innerHTML=AB.map((g,i)=>`<div class="ab" id="ab${i}" style="left:${g.x}px;top:${g.y}px;--tc:${g.c}"><h3>${esc(g.t)}</h3><p>${esc(g.b)}</p></div>`).join("");
+const drawA=anim=>{if(anim)document.querySelectorAll(".ab").forEach(b=>b.classList.remove("in"));const items=AB.map(g=>{const x=g.side==="L"?g.x+318:g.x,y=g.y+31;return {P:[g.p,[x+(g.side==="L"?44:-44),y],[x,y]]}});leadAnim("alines",items,anim,610,130,i=>$("ab"+i).classList.add("in"))};
 
 /* steps */
 const EL=['ilines','dt','cover','eye','bigq','intro','cards','kwrap','klines','caps','src','s1','q','board','lh','stack','llines','lbls','fh','flat','info','nh','nat','th','tree'];
@@ -602,15 +552,15 @@ if(n===7){fl.style.transformOrigin='';
   });
 }
 if(n===8){const nt=$('nat');nt.classList.remove('on');later(()=>{nt.classList.add('on');drawN(!back)},60)}else $('nat').classList.remove('on');
-const tr=$('tree');tr.classList.remove('on');tr.dataset.m='base';document.querySelectorAll('#mtog button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==='base'?'true':'false'));if(n===9)later(()=>{tr.classList.add('on');drawA(!back)},60);
+const tr=$('tree');tr.classList.remove('on');if(n===9)later(()=>{tr.classList.add('on');drawA(!back&&!reduceMotion.matches)},60);
 }
 let lock=false;
 const ORD=[0,1,3,4,6,7,8,9];
 const go=d=>{if(lock)return;const k=ORD.indexOf(cur),n=ORD[Math.max(0,Math.min(ORD.length-1,k+d))];if(n===cur)return;const handoff=cur===6&&n===7&&!reduceMotion.matches;cur=n;apply(n);lock=true;setTimeout(()=>lock=false,handoff?SEOUL_HANDOFF.merge+SEOUL_HANDOFF.turn+180:1300)};
-addEventListener('wheel',e=>{if(e.ctrlKey)return;if(e.target.closest&&e.target.closest('#mctl')){e.preventDefault();return}e.preventDefault();const d=Math.sign(e.deltaY);if(d)go(d)},{passive:false});
-addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('#morph'))return;if(['ArrowDown','PageDown',' ','ArrowRight','Enter'].includes(e.key)){e.preventDefault();go(1)}else if(['ArrowUp','PageUp','ArrowLeft','Backspace'].includes(e.key)){e.preventDefault();go(-1)}});
+addEventListener('wheel',e=>{if(e.ctrlKey)return;e.preventDefault();const d=Math.sign(e.deltaY);if(d)go(d)},{passive:false});
+addEventListener('keydown',e=>{if(['ArrowDown','PageDown',' ','ArrowRight','Enter'].includes(e.key)){e.preventDefault();go(1)}else if(['ArrowUp','PageUp','ArrowLeft','Backspace'].includes(e.key)){e.preventDefault();go(-1)}});
 let ty=null;addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});
-addEventListener('touchmove',e=>{if(e.target.closest&&e.target.closest('#mctl'))return;e.preventDefault();if(ty===null)return;const dy=ty-e.touches[0].clientY;if(Math.abs(dy)>40){go(Math.sign(dy));ty=null}},{passive:false});
+addEventListener('touchmove',e=>{e.preventDefault();if(ty===null)return;const dy=ty-e.touches[0].clientY;if(Math.abs(dy)>40){go(Math.sign(dy));ty=null}},{passive:false});
 addEventListener("resize",()=>{fit();if(cur===3){measureK();drawKL(1)}if(cur===5)drawB();if(cur===6)drawL();if(cur===7)drawI(false);if(cur===8)drawN(false);if(cur===9)drawA(false)});
 fit();apply(0);
 document.fonts&&document.fonts.ready.then(()=>{if(cur===5)drawB()});

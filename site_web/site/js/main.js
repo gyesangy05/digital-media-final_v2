@@ -85,9 +85,9 @@ const center = trees.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplySca
   let best = 0;
   for (const p of trees) for (const q of trees) { const d = p.distanceToSquared(q); if (d > best) { best = d; fade.uFadeA.value.copy(p); fade.uFadeB.value.copy(q); } }
 }
-const treeSet = makeTrees(scene, trees);
 const look = makeLook({ renderer, scene, cam, hemi, sun, low: LOW });
-const [vehGltf, pplGltf] = await Promise.all(['vehicles', 'people'].map(n => new GLTFLoader().loadAsync(`assets/model/${n}.glb`)));   // 차·사람 모형 (Rhino 차량모델·사람모델 레이어)
+const [vehGltf, pplGltf, treeGltf] = await Promise.all(['vehicles', 'people', 'tree'].map(n => new GLTFLoader().loadAsync(`assets/model/${n}.glb`)));   // 차·사람·가로수 모형 (Rhino)
+const treeSet = makeTrees(scene, trees, treeGltf);
 const traffic = makeTraffic(scene, paths, LOW, vehGltf, pplGltf);
 const weather = makeWeather({ scene, renderer, cam, trees, low: LOW });
 weather.setEnv(goal());

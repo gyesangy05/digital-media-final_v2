@@ -1,9 +1,9 @@
-// 인공 가로수 임시 모형 + 나무 조명 (SPEC §8). 민범 모델(tree.glb)이 오면 모형만 교체
+// 인공 가로수 모형(tree.glb = Rhino 나무 레이어 블록, export 때 줄인 것; 없으면 임시 원판 모형) + 나무 조명 (SPEC §8)
 import * as THREE from 'three';
 
 const WARM = '#ffd49a';
 
-export function makeTrees(scene, pts) {
+export function makeTrees(scene, pts, treeGltf) {
   const parts = [
     [new THREE.CylinderGeometry(0.18, 0.25, 6, 10), '#8d8f8a', 3],
     [new THREE.CylinderGeometry(0.9, 0.9, 0.08, 24), '#e7e2d6', 3.2],
@@ -18,7 +18,8 @@ export function makeTrees(scene, pts) {
     pts.forEach((p, i) => mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y + h, p.z)));
     group.add(mesh); return mesh;
   };
-  for (const [geo, col, h] of parts) {
+  if (treeGltf) treeGltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; group.add(o.clone()); } });   // 재질은 Rhino 그대로 (판 = 반투명 초록)
+  else for (const [geo, col, h] of parts) {
     const m = inst(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.7, side: THREE.DoubleSide }), h);
     m.castShadow = m.receiveShadow = true;
   }

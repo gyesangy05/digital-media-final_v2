@@ -233,6 +233,11 @@ body{color:var(--body);font:400 16px/1.5 "Pretendard Variable",Pretendard,-apple
 #tree .al circle{fill:#e0ebdf}
 #tree .key{fill:#b5beb8;font-size:15px;font-weight:600}
 #tree .subkey{fill:#8c968e;font-size:13px}
+#tree .input-summary{position:absolute;left:72px;right:72px;top:146px;display:grid;grid-template-columns:1fr 1.22fr 1fr;align-items:stretch;background:#111713;border:1px solid #2e4032;border-radius:12px}
+#tree .input-summary p{min-width:0;padding:8px 14px;font-size:15px;line-height:1.38;color:#c8d2c8}
+#tree .input-summary p+p{border-left:1px solid #2e4032}
+#tree .input-summary b{color:#c6f35b;font-weight:800;margin-right:9px}
+#tree .input-summary small{font-size:12px;color:#a6b4a9;margin-left:5px}
 @media(prefers-reduced-motion:reduce){#tree .pt,#tree .disc,#tree .ab{transition:none}}
 </style>
 </head>
@@ -309,7 +314,12 @@ body{color:var(--body);font:400 16px/1.5 "Pretendard Variable",Pretendard,-apple
 <div id="nh" class="a off"><h2>자연 가로수의 기능</h2><p>가로수 한 그루가 도시에서 하는 일 · 7개 분야 27가지</p></div>
 <div id="nat" class="a off"><svg viewBox="0 0 1600 900" aria-label="자연 가로수 그림과 기능 연결선"><g class="tp" id="ntree"></g><g class="nl" id="nlines"></g></svg><div id="nboxes"></div></div>
 <div id="th" class="a off"><h2>인공 가로수의 구조와 기능</h2><p>기준 모델 하나로 보는 그늘, 빗물 집수·저류, 냉각의 원리</p></div>
-<div id="tree" class="a off"><svg viewBox="0 0 1600 900" role="img" aria-label="반투명 슬래브, 최하단 냉각관, 지하 빗물 저장통을 포함한 인공 가로수 기준 모식도"><g id="atree"></g><g class="al" id="alines"></g></svg><div id="aboxes"></div></div>
+<div id="tree" class="a off"><svg viewBox="0 0 1600 900" role="img" aria-label="반투명 슬래브, 최하단 냉각관, 지하 빗물 저장통을 포함한 인공 가로수 기준 모식도"><g id="atree"></g><g class="al" id="alines"></g></svg><div id="aboxes"></div>
+<div class="input-summary" aria-label="기준 모델에 사용한 데이터">
+  <p><b>서울시 가로수 2026</b>좌표 → 보도 배치 · 수종 → 판 외곽</p>
+  <p><b>서울시 가로수 2012</b>수고 → 높이 · 수관너비 → 최대 폭 <small>(동종 보완값 포함)</small></p>
+  <p><b>침수흔적도</b>침수 이력 → 일반·침수 유형 구분</p>
+</div></div>
 
 </div></div>
 <div id="pg"></div>

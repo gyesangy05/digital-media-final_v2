@@ -1,0 +1,93 @@
+/* 참고: 검은 알약 버튼 + 둥근 아이콘, 작은 고정폭 글씨, 베이지 인트로 */
+:root{--ink:#141414;--paper:#e9e4de;--soft:#6b6660;--accent:#d2452f;--mono:"IBM Plex Mono","Noto Sans KR",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,sans-serif}
+#app{position:fixed;inset:0}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#view canvas:active{cursor:grabbing}
+
+/* ---- 버튼 ---- */
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 4px var(--ink)}
+.pill,.solo{background:var(--ink);color:#fff;border-radius:999px;box-shadow:0 2px 10px #0003}
+.pill{display:flex;padding:4px;gap:2px}
+.pill button,.solo{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:background .2s,color .2s}
+.pill button{width:40px;height:40px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pill button:hover,.solo:hover{background:#ffffff26}
+button[aria-pressed=true]{background:#fff;color:var(--ink)}
+button[aria-pressed=true]:hover{background:#fff}
+.danger[aria-pressed=true]{background:var(--accent);color:#fff}
+button[aria-disabled=true]{opacity:.35;cursor:not-allowed}
+#snd .on{display:none}#snd[aria-pressed=true] .on{display:inline}#snd[aria-pressed=true] .off{display:none}
+
+/* ---- 호버하면 이름표 ---- */
+[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 10px);transform:translate(-50%,-4px);white-space:nowrap;
+  background:var(--ink);color:#fff;font:500 12px/1 var(--mono);letter-spacing:.02em;padding:7px 10px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate(-50%,0)}
+.bottom [data-tip]::after{top:auto;bottom:calc(100% + 10px);transform:translate(-50%,4px)}
+.bottom [data-tip]:hover::after,.bottom [data-tip]:focus-visible::after{transform:translate(-50%,0)}
+.side [data-tip]::after{left:auto;right:calc(100% + 10px);top:50%;transform:translate(4px,-50%)}
+.side [data-tip]:hover::after,.side [data-tip]:focus-visible::after{transform:translate(0,-50%)}
+@media (hover:none){[data-tip]:hover::after{opacity:0}}
+
+/* ---- 배치 ---- */
+.top,.bottom{position:absolute;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:8px;pointer-events:none;padding:0 12px;flex-wrap:wrap}
+.top{top:16px}.bottom{bottom:16px}
+.top>*,.bottom>*{pointer-events:auto}
+.side{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:grid;gap:8px}
+.mark{position:absolute;margin:0;font:12px var(--mono);color:#fffc;text-shadow:0 1px 3px #0008;pointer-events:none}
+.mark.tl{left:18px;top:26px}.mark.br{right:18px;bottom:28px}
+#warn{position:absolute;top:76px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;font:700 18px var(--mono);padding:8px 18px;border-radius:999px;animation:blink 1.2s infinite alternate}
+@keyframes blink{to{filter:brightness(1.25)}}
+
+/* ---- 인트로: #window는 투명, 둘레 그림자가 베이지 바탕이 됨 ---- */
+#intro{position:absolute;inset:0;z-index:10;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9vh;transition:opacity .6s}
+#intro>*:not(.headline),.headline>span:not(#window){position:relative;z-index:1}
+.headline{margin:0;display:flex;align-items:center;gap:2.4vw;font:700 clamp(56px,11vw,170px)/1 Oswald,"Noto Sans KR",sans-serif;letter-spacing:-.01em;transform:scaleY(1.12)}
+#window{position:relative;display:block;width:30vw;height:9vw;min-height:60px;border-radius:999px;box-shadow:0 0 0 300vmax var(--paper);transition:transform .9s cubic-bezier(.7,0,.3,1)}
+#window .tag{position:absolute;right:0;top:-2.2em;font:500 11px var(--mono);font-style:normal;letter-spacing:.04em}
+#start{display:flex;align-items:center;gap:14px;background:var(--ink);color:#fff;border-radius:999px;padding:8px 8px 8px 20px;min-height:44px;font:500 14px var(--mono)}
+#start .dot{width:28px;height:28px;border-radius:50%;background:#fff;display:grid;place-items:center}
+#start .dot::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--ink)}
+#start:disabled{cursor:progress;opacity:.85}
+.lede{margin:0;text-align:center;font:17px/1.6 "Noto Sans KR",serif;color:var(--ink)}
+#intro.fly .headline>span:not(#window),#intro.fly #start,#intro.fly .lede{opacity:0;transition:opacity .4s}
+#intro.fly #window{transform:scale(6)}
+#intro.done{opacity:0;pointer-events:none}
+
+/* ---- 조작 안내 ---- */
+#guide{position:absolute;inset:0;z-index:9;display:flex;justify-content:center;align-items:center;gap:14vw;background:#e9e4ded9;transition:opacity .6s;cursor:pointer}
+#guide.done{opacity:0;pointer-events:none}
+#guide[hidden]{display:none}
+#guide div{text-align:center;color:var(--soft);font:15px "Noto Sans KR",serif}
+.ring{display:block;margin:0 auto 18px;width:84px;height:84px;border:2px solid #8a847d;border-radius:50%;position:relative}
+.ring i{position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px;background:#8a847d}
+.ring.drag i{animation:dragx 2s ease-in-out infinite}.ring.wheel i{animation:wheely 1.6s ease-in-out infinite}
+@keyframes dragx{0%,100%{transform:translate(-18px,0)}50%{transform:translate(18px,0)}}
+@keyframes wheely{0%,100%{transform:translate(0,-26px)}50%{transform:translate(0,-12px)}}
+
+/* ---- 정보 창 ---- */
+dialog{max-width:480px;border:0;border-radius:20px;background:var(--paper);color:var(--ink);padding:26px 28px}
+dialog::backdrop{background:#0007}
+dialog h2{margin:0 0 8px;font:700 26px Oswald,"Noto Sans KR",sans-serif}
+dialog h3{margin:16px 0 4px;font:500 12px var(--mono);letter-spacing:.06em;color:var(--soft)}
+dialog p,dialog ul{margin:0}dialog ul{padding-left:18px}
+dialog form{margin-top:20px;text-align:right}
+dialog form button{background:var(--ink);color:#fff;border-radius:999px;padding:0 20px;min-height:44px;font:500 13px var(--mono)}
+
+#debug{position:absolute;left:16px;bottom:84px;background:#000a;color:#fff;font:12px/1.4 monospace;padding:6px 8px;border-radius:6px;white-space:pre}
+@media (prefers-reduced-motion:reduce){#warn,.ring i{animation:none}#window{transition:none}}
+@media (max-width:600px){
+  .mark{display:none}.top{top:10px}.bottom{bottom:10px}.side{right:10px}
+  .headline{flex-direction:column;gap:3vh}#window{width:70vw;height:22vw}
+  #guide{flex-direction:column;gap:8vh}
+}
+
+/* ---- 커서 원 (참고 사이트처럼, 마우스만). 누르면 작아지고 채워짐 ---- */
+#ring{position:fixed;left:-22px;top:-22px;width:44px;height:44px;pointer-events:none;z-index:4}
+#ring::before{content:"";position:absolute;inset:0;border:1.5px solid var(--ink);border-radius:50%;box-shadow:0 0 0 1px #fff8;transition:transform .2s,background .2s}
+#ring::after{content:"";position:absolute;left:20px;top:20px;width:4px;height:4px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px #fff8}
+#ring.down::before{transform:scale(.6);background:#1414141f}
+@media (pointer:fine){#view canvas,#view canvas:active{cursor:none}}

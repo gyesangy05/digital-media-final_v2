@@ -47,14 +47,14 @@ export function makeTrees(scene, pts, treeGltf) {
   scene.add(group);
 
   let last = -1e9, hidden = null;
-  const saved = new THREE.Matrix4();
+  const saved = new Map([[glow,new THREE.Matrix4()],[cone,new THREE.Matrix4()]]);
   function hide(i) {
     if (hidden !== null) {
-      for (const m of [glow, cone]) { m.setMatrixAt(hidden, saved); m.instanceMatrix.needsUpdate = true; }
+      for (const m of [glow, cone]) { m.setMatrixAt(hidden, saved.get(m)); m.instanceMatrix.needsUpdate = true; }
     }
     hidden = i; last = -1e9;
     if (i === null) return;
-    glow.getMatrixAt(i, saved);
+    for (const [m,matrix] of saved) m.getMatrixAt(i,matrix);
     for (const m of [glow, cone]) { m.setMatrixAt(i, m4.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }
   }
   function update(c, t, target) {

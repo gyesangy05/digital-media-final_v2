@@ -1,15 +1,87 @@
+  // 앞뒤 면과 그림자에 같은 디더링을 사용한다.
+  const restore = [], faded = [], amount = { value:0 };
+  function fade(u) {
+    amount.value = u;
+    for (const [mat,opacity] of faded) mat.opacity = lerp(opacity,.15,u);
+  }
+  function dither(mat, masked) {
+    const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    mat.customProgramCacheKey = () => key + 'section' + masked;
+    mat.onBeforeCompile = (sh,renderer) => {
+      compile.call(mat,sh,renderer);
+      sh.uniforms.treeFade = amount;
+      if (masked) {
+        sh.vertexShader = 'attribute float treeMask; varying float maskValue;\n' +
+          sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nmaskValue = treeMask;');
+        sh.fragmentShader = 'varying float maskValue;\n' + sh.fragmentShader;
+      }
+      sh.fragmentShader = 'uniform float treeFade;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\n' +
+        (masked ? 'if(maskValue > 1.5) discard; if(maskValue > 0.5)' : '') +
+        '{ float grain = fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));' +
+        'if(grain < treeFade * .85) discard; }');
+    };
+  }
+  function soften(m,masked) {
+    const original = m.material, depth = m.customDepthMaterial;
+    const mat = m.material = original.clone();
+    mat.onBeforeCompile = original.onBeforeCompile;
+    mat.customProgramCacheKey = original.customProgramCacheKey;
+    if (masked) dither(mat,true);
+    else {
+      mat.transparent = true; mat.depthWrite = false;
+      faded.push([mat,original.opacity]);
+    }
+    m.customDepthMaterial = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+    dither(m.customDepthMaterial,masked);
+    restore.push(() => {
+      mat.dispose(); m.customDepthMaterial.dispose();
+      m.material = original; m.customDepthMaterial = depth;
+    });
+  }
+  function hide(i) {
+    treeSet.hide(i);
+    if (i === null) {
+      for (const undo of restore) undo();
+      restore.length = faded.length = 0;
+      return;
+    }
+    fade(0);
+    const center = pts[i], slab = slabs[i], visible = slab.visible;
+    slab.visible = false;
+    restore.push(() => slab.visible = visible);
+    pts.forEach((p,j) => {
+      if (j !== i && dist(center,p)<=36 && slabs[j]) soften(slabs[j],false);
+    });
+    // 가지가 중심에서 3m까지 뻗는 것으로 보고 후보 범위를 넓힌다.
+    const candidates = pts.filter(q => dist(center,q)<=144), p = new V();
+    for (const m of merged) {
+      const geo = m.geometry, pos = geo.attributes.position;
+      const mask = geo.attributes.treeMask ?? new THREE.Uint8BufferAttribute(new Uint8Array(pos.count),1);
+      mask.array.fill(0);
+      m.updateWorldMatrix(true,false);
+      for (let k=0; k<pos.count; k++) {
+        p.fromBufferAttribute(pos,k).applyMatrix4(m.matrixWorld);
+        if (dist(center,p)>81) continue;
+        const owner = nearest(p,candidates);
+        if (dist(center,owner)<=36) mask.setX(k,owner===center ? 2 : 1);
+      }
+      geo.setAttribute('treeMask',mask); mask.needsUpdate = true;
+      soften(m,true);
+    }
+  }
 // 가로수 선택과 2D 단면 (SPEC §9)
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { state, set } from './state.js';
+import { state, set, cur } from './state.js';
 
 const $ = id => document.getElementById(id);
 const V = THREE.Vector3;
 const { clamp, lerp } = THREE.MathUtils;
-const ink = { slab:0xcdd8e1, frame:0xeb8c26, pipe:0x1d69cc, trunk:0xaf463a,
-  plate:0x48505c, cover:0xcdd8e1, fog:0x0000ff, struct:0xffff00, tank:0x4899ef };
+const ink = { slab:0x3da260, cover:0x3da260, frame:0x774c31, trunk:0x774c31, struct:0x774c31,
+  plate:0x48505c, pipe:0x1d69cc, tank:0x1d69cc, fog:0x35aee2 };
 const overlay = { transparent:true, fog:false, depthTest:false, depthWrite:false };
 
 // 판 번호와 위치 배열은 순서가 다르다.
@@ -89,13 +161,38 @@ function treeIndex(pts, treeSet) {
     mat.opacity = .9;
     mat.emissive?.setHex(0x395668);
   }
-  return { hide, pick, highlight };
+  return { hide, pick, highlight, fade, amount };
 }
 
-export function makeSection(scene, cam, ctl, canvas, pts, treeSet, cancelMotion) {
+// XZ 평면에서 각 차선 선분으로 투영하고 범위 밖은 끝점으로 제한한다.
+function roadNormal(base,eye,lanes) {
+  let best = Infinity;
+  const normal = new V(0,0,1);
+  for (const {pts} of lanes) for (let j=1; j<pts.length; j++) {
+    const [x,,z] = pts[j-1], dx = pts[j][0]-x, dz = pts[j][2]-z;
+    const len2 = dx*dx+dz*dz;
+    if (!len2) continue;
+    const u = clamp(((base.x-x)*dx+(base.z-z)*dz)/len2,0,1);
+    const d = (base.x-x-u*dx)**2+(base.z-z-u*dz)**2;
+    if (d>=best) continue;
+    best = d;
+    normal.set(-dz,0,dx).normalize();
+  }
+  if (normal.dot(eye.clone().sub(base))<0) normal.negate();
+  return normal;
+}
+
+const limit = THREE.MathUtils.degToRad(35);
+const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
+function constrainYaw(theta,yaw) {
+  const delta = wrap(theta-yaw);
+  return yaw+clamp(delta,-limit,limit);
+}
+
+export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancelMotion) {
   const index = treeIndex(pts,treeSet);
   const defaults = {};
-  for (const key of ['enablePan','zoomToCursor','minDistance','maxDistance','minPolarAngle','maxPolarAngle','mouseButtons','touches'])
+  for (const key of ['enablePan','zoomToCursor','minDistance','maxDistance','minPolarAngle','maxPolarAngle','minAzimuthAngle','maxAzimuthAngle','mouseButtons','touches'])
     defaults[key] = ctl[key];
   let sheet, saved, move, pending, down, hoverEvent;
   const root = $('section'), error = $('sectionError');
@@ -106,7 +203,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, cancelMotion)
     const to = new THREE.Spherical().setFromVector3(p.clone().sub(t));
     const angle = to.theta-from.theta;
     to.theta = from.theta + Math.atan2(Math.sin(angle),Math.cos(angle));
-    move = { p,t,leaving,from,to,fov:cam.fov,target:ctl.target.clone(),start:performance.now() };
+    move = { p,t,leaving,fade:index.amount.value,from,to,fov:cam.fov,target:ctl.target.clone(),start:performance.now() };
   }
   async function read(name) {
     const r = await fetch('assets/data/'+name+'.json');
@@ -140,12 +237,13 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, cancelMotion)
     cam.position.copy(saved.p); ctl.target.copy(saved.t);
     set({mode:'section',selTree:i});
     index.hide(i);
-    const target = sheet.place(pts[i]);
-    const dir = saved.p.clone().sub(saved.t).setY(0).normalize();
-    if (!dir.lengthSq()) dir.z = 1;
+    const dir = roadNormal(pts[i],saved.p,lanes);
+    const yaw = Math.atan2(dir.x,dir.z);
+    const target = sheet.place(pts[i],yaw);
     const distance = sheet.fit();
     Object.assign(ctl, { enablePan:false, zoomToCursor:false, minDistance:5, maxDistance:distance*1.45,
-      minPolarAngle:Math.PI*.36, maxPolarAngle:Math.PI*.64,
+      minPolarAngle:THREE.MathUtils.degToRad(65), maxPolarAngle:THREE.MathUtils.degToRad(115),
+      minAzimuthAngle:wrap(yaw-limit), maxAzimuthAngle:wrap(yaw+limit),
       mouseButtons:{LEFT:THREE.MOUSE.ROTATE,RIGHT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY},
       touches:{ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_ROTATE} });
     root.hidden = false; $('markers').hidden = true;
@@ -167,6 +265,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, cancelMotion)
     if (move) {
       const k = clamp((now-move.start)/1200,0,1), u = k*k*(3-2*k);
       const {from,to} = move;
+      index.fade(lerp(move.fade,move.leaving ? 0 : 1,u));
       ctl.target.lerpVectors(move.target,move.t,u);
       cam.position.setFromSphericalCoords(lerp(from.radius,to.radius,u),lerp(from.phi,to.phi,u),
         lerp(from.theta,to.theta,u)).add(ctl.target);
@@ -187,7 +286,19 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, cancelMotion)
         }
         $('markers').hidden = false;
       }
-    } else ctl.update();
+    } else {
+      ctl.update();
+      // 한 번의 큰 드래그가 ±π 경계와 제한각을 동시에 넘는 경우
+      if (ctl.minAzimuthAngle>ctl.maxAzimuthAngle) {
+        const theta = ctl.getAzimuthalAngle(), safe = constrainYaw(theta,sheet.pivot.rotation.y);
+        if (Math.abs(wrap(theta-safe))>1e-7) {
+          const r = Math.hypot(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);
+          cam.position.x = ctl.target.x+r*Math.sin(safe);
+          cam.position.z = ctl.target.z+r*Math.cos(safe);
+          cam.lookAt(ctl.target);
+        }
+      }
+    }
     sheet.update(now,dt,!!move);
   }
   function hover(i) {
@@ -235,9 +346,31 @@ function makeSheet(data, parts, cam) {
     mesh.position.set(x,y,0);
     return mesh;
   }
-  const bg = rect(0,mid,width,top-bottom,0x1f252d,.88,0);
-  rect(0,bottom/2,width,-bottom,0x101820,.52,1);
-  rect(0,0,width,.024,0xcdd8e1,.72,2);
+  const ivory = new THREE.Color(0xfff1d6), cloud = new THREE.Color(0xd5e5ef), dusk = new THREE.Color(0x182535);
+  const tint = new THREE.Color();
+  const bg = new THREE.ShaderMaterial({
+    ...overlay, side:THREE.DoubleSide,
+    uniforms:{ tint:{value:tint}, ground:{value:-bottom/(top-bottom)} },
+    vertexShader:`
+      varying vec2 st;
+      void main() {
+        st = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 st;
+      uniform vec3 tint;
+      uniform float ground;
+      void main() {
+        vec2 edge = smoothstep(vec2(0.),vec2(.19,.055),min(st,1.-st));
+        vec3 soil = vec3(.28,.16,.08);
+        gl_FragColor = vec4(mix(tint,soil,.14*(1.-step(ground,st.y))),.60*edge.x*edge.y);
+      }`
+  });
+  add(new THREE.Mesh(new THREE.PlaneGeometry(width,top-bottom),bg),0).position.y = mid;
+  const groundGeo = new THREE.BufferGeometry().setFromPoints([new V(left*.78,0,0),new V(right*.78,0,0)]);
+  const ground = new THREE.LineBasicMaterial({...overlay,opacity:.75});
+  add(new THREE.Line(groundGeo,ground),2);
   const [x0,,x1] = data.meta.bounds;
   const shade = rect((x0+x1)/2,.1,x1-x0,.2,0x020911,0,2);
   const tank = data.tankWater;
@@ -291,9 +424,10 @@ function makeSheet(data, parts, cam) {
     markers.push({id,button,point:new V(...data.groups[id].anchor,0)});
   }
   const animate = particles(data,add,top);
-  const dir = new V(), p = new V(), rot = new THREE.Euler(0,0,0,'YXZ'), q = new THREE.Quaternion();
+  const p = new V();
   let start, weather;
-  function place(base) {
+  function place(base,yaw) {
+    pivot.rotation.y = yaw;
     pivot.visible = true; weather = null; select(null);
     pivot.position.copy(base); pivot.position.y += mid;
     return pivot.position.clone();
@@ -303,18 +437,21 @@ function makeSheet(data, parts, cam) {
     return Math.max(16,Math.max((top-bottom)/h,width/(cam.aspect*.94))/(2*Math.tan(29*Math.PI/180)));
   }
   function update(now,dt,moving) {
-    dir.subVectors(cam.position,pivot.position).normalize();
-    rot.y = Math.atan2(dir.x,dir.z);
-    rot.x = -clamp(Math.asin(dir.y),-25*Math.PI/180,25*Math.PI/180);
-    pivot.quaternion.slerp(q.setFromEuler(rot),weather ? 1-Math.exp(-14*dt) : 1);
-    bg.material.opacity = state.time === 'night' ? .93 : .86;
+    tint.lerpColors(ivory,cloud,clamp(cur.rain,0,1)).lerp(dusk,cur.night);
+    for (const [key,line] of Object.entries(layers)) {
+      line.material.color.setHex(ink[key]).lerp(white,.32*cur.night);
+    }
+    ground.color.copy(layers.plate.material.color);
+    for (const [key,line] of accents) {
+      line.material.color.copy(layers[key==='shade' ? 'slab' : key].material.color).lerp(white,.22);
+    }
     if (weather !== state.weather || moving) {
       weather = state.weather; start = now;
       for (const {id,button} of markers) button.classList.toggle('current',parts[id].weather === weather);
     }
     const t = ((now-start)/1000)%12, rain = weather === 'rain';
     animate(t,rain);
-    const level = rain ? lerp(.2,.9,clamp((t-2.6)/9,0,1)) : lerp(.9,.3,t/12);
+    const level = rain ? lerp(.2,.9,clamp((t-2.9)/9,0,1)) : lerp(.9,.3,t/12);
     water.scale.y = (tank.y1-tank.y0)*level;
     water.position.y = tank.y0+water.scale.y/2;
     shade.material.opacity = rain ? 0 : .12+.78*t/12;
@@ -356,7 +493,7 @@ function particles(data,add,top) {
   geo.setAttribute('position',pos); geo.setAttribute('age',age);
   const uniforms = { sprite:{value:new THREE.CanvasTexture(sprite)}, tint:{value:new THREE.Color()}, scale:{value:1} };
   const mat = new THREE.ShaderMaterial({
-    ...overlay, blending:THREE.AdditiveBlending, uniforms,
+    ...overlay, uniforms,
     vertexShader:`
       attribute float age;
       uniform float scale;
@@ -375,7 +512,7 @@ function particles(data,add,top) {
       varying float alpha;
       varying float mist;
       void main(){
-        gl_FragColor = vec4(mix(tint,vec3(1.),mist),alpha*texture2D(sprite,gl_PointCoord).a);
+        gl_FragColor = vec4(mix(tint,vec3(.52,.88,1.),mist),alpha*texture2D(sprite,gl_PointCoord).a);
       }`
   });
   const dots = add(new THREE.Points(geo,mat),5);
@@ -388,7 +525,7 @@ function particles(data,add,top) {
   }
   return (t,rain) => {
     count = 0;
-    uniforms.tint.value.setHex(rain ? 0x298dff : 0x68daff);
+    uniforms.tint.value.setHex(rain ? 0x1263e6 : 0x45ceff).multiplyScalar(1+cur.night);
     const routes = rain ? paths : pipes;
     const period = rain ? 3.6 : 2, n = rain ? 13 : 12;
     routes.forEach((at,i) => {
@@ -399,7 +536,7 @@ function particles(data,add,top) {
     });
     if (!rain) for (const {point:[x,y],dir:[dx,dy]} of data.nozzles) {
       for (let j=0; j<100; j++) {
-        const elapsed = (t-1.65)/2.6-j/100;
+        const elapsed = (t-1.9)/2.6-j/100;
         if (elapsed<0) continue;
         const u = elapsed%1, spread = Math.sin(j*87.3)*.85*u;
         emit(x+dx*3.3*u-dy*spread,y+dy*3.3*u+dx*spread,u);

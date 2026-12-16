@@ -140,7 +140,7 @@ const VIEWS = {
   top: () => [center.clone().add(new THREE.Vector3(0, 650, 1)), center.clone()],   // 가장자리 흐림까지 한 화면에
 };
 let tween = null;
-const section = makeSection(scene, cam, ctl, renderer.domElement, trees, treeSet, () => {
+const section = makeSection(scene, cam, ctl, renderer.domElement, trees, treeSet, paths.lanes, () => {
   tween = null; zoomLeft = 0; dragging = false;
 });
 function goView(k, dur = 1.2) {

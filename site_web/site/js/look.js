@@ -119,11 +119,16 @@ export function makeLook({ renderer, scene, cam, hemi, sun, low }) {
   });
   const WARM = new THREE.Color('#ffc983'), tint = new THREE.Color();
 
-  function update(c, t, target) {
+  function update(c, t, target, detail) {
     const zd = cam.position.distanceTo(target);            // 멀리서 볼 때도 도시가 안개에 묻히지 않게
     sky.position.copy(cam.position);
     sky.material.uniforms.uTop.value.copy(c.skyTop); sky.material.uniforms.uBot.value.copy(c.fogColor);   // 지평선 = 흐려진 가장자리 색
-    scene.fog.color.copy(c.fogColor); scene.fog.near = c.fogNear + zd * 0.8; scene.fog.far = c.fogFar + zd;
+    if (detail) {
+      scene.fog.color.set('#91989e'); scene.fog.near = 10; scene.fog.far = 60;
+      sky.material.uniforms.uBot.value.copy(scene.fog.color);
+    } else {
+      scene.fog.color.copy(c.fogColor); scene.fog.near = c.fogNear + zd * 0.8; scene.fog.far = c.fogFar + zd;
+    }
     hemi.color.copy(c.hemiSky); hemi.groundColor.copy(c.hemiGround); hemi.intensity = c.hemiI;
     sun.color.copy(c.sunColor); sun.intensity = c.sunI;
     renderer.toneMappingExposure = c.exposure;
@@ -131,7 +136,8 @@ export function makeLook({ renderer, scene, cam, hemi, sun, low }) {
     u.uSat.value = c.sat; u.uTint.value.copy(tint.copy(c.tint).convertLinearToSRGB()); u.uContrast.value = c.contrast;
     u.uBright.value = c.bright; u.uVig.value = c.vignette; u.uHaze.value = c.haze * (low ? 0.5 : 1);
     u.uDrops.value = Math.min(1, c.rain); u.uTime.value = t;
-    if (bloom) { bloom.enabled = c.night > 0.02; bloom.strength = 0.7 * c.night; }
+    if (detail) u.uHaze.value = u.uDrops.value = 0;
+    if (bloom) { bloom.enabled = !detail && c.night > 0.02; bloom.strength = 0.7 * c.night; }
     fade.uNight.value = c.night;
     for (const m of glass) { m.emissive.copy(WARM); m.emissiveIntensity = 0.32 * c.night; }
     for (const m of lamps) { m.emissive.copy(WARM); m.emissiveIntensity = 1.4 * c.night; }

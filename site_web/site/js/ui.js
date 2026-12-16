@@ -19,6 +19,7 @@ export function initUI() {
 }
 
 function render(s) {
+  document.getElementById('app').classList.toggle('detail', s.mode === 'section');
   $('[data-set]').forEach(b => { const [k, v] = b.dataset.set.split(':'); b.setAttribute('aria-pressed', s[k] === v); });
   $('[data-toggle]').forEach(b => b.setAttribute('aria-pressed', !!s[b.dataset.toggle]));
   const off = { treeLights: s.noTrees, noTrees: s.mode !== 'air' };      // F4.4

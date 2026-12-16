@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const state = { weather: 'heat', time: 'day', noTrees: false, treeLights: true,
-  traffic: true, sound: false, mode: 'air' };
+  traffic: true, sound: false, mode: 'air', selTree: null };   // air | section
 const subs = [];
 export const on = f => subs.push(f);
 export function set(patch) {

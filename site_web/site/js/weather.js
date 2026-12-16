@@ -175,7 +175,7 @@ export function makeWeather({ scene, renderer, cam, trees, low }) {
     }
   }
 
-  function update(c, t, target) {
+  function update(c, t, target, detail) {
     for (const [L, ctr] of [[near, cam.position], [far, target]]) {
       L.visible = c.rain > 0.01;
       Object.assign(L.material.uniforms.uTime, { value: t }); L.material.uniforms.uC.value.copy(ctr);
@@ -193,7 +193,7 @@ export function makeWeather({ scene, renderer, cam, trees, low }) {
     }
     if (decals) { decals.visible = c.crack > 0.01; for (const d of decals.children) d.material.opacity = c.crack; }
     warn.hidden = c.crack < 0.3; warn.style.opacity = c.crack;
-    fog.visible = c.spray > 0.01 && c.treesOn > 0.5;
+    fog.visible = !detail && c.spray > 0.01 && c.treesOn > 0.5;
     fog.material.uniforms.uTime.value = t; fog.material.uniforms.uSpray.value = c.spray;
     fog.material.uniforms.uScale.value = renderer.domElement.height * 0.6;
   }

@@ -40,6 +40,12 @@
 <main id="app">
   <div id="view" aria-label="진흥로 3D 모형. 끌면 둘러보고 휠로 확대합니다."></div>
 
+  <div id="section" hidden>
+    <div id="markers"></div>
+    <aside id="partCard" hidden aria-live="polite"><strong></strong><p></p></aside>
+    <button class="solo" id="back" aria-keyshortcuts="Escape">← 돌아가기</button>
+  </div>
+  <p id="sectionError" hidden role="alert">단면을 불러오지 못했습니다. 나무를 다시 선택해 주세요.</p>
   <p class="mark tl">[Forecastree]</p>
   <p class="mark br">[진흥로 · 은평구]</p>
 
@@ -100,6 +106,7 @@
     <h3>조작</h3>
     <ul>
       <li>끌기: 둘러보기 · 휠 또는 두 손가락: 확대 · 오른쪽 끌기 또는 두 손가락 돌리기: 회전</li>
+      <li>가로수를 누르면 단면이 열립니다. 번호로 부위를 살펴보고 Esc로 돌아갑니다.</li>
       <li>스페이스바: 차·사람 켜고 끄기</li>
     </ul>
     <h3>안내</h3>

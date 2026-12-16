@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { makeTrees } from './trees.js';
+import { makeSection } from './section.js';
 import { makeLook, edgeFade, fade } from './look.js';
 import { makeWeather } from './weather.js';
 import { makeTraffic } from './traffic.js';
@@ -39,6 +40,7 @@ let zoomLeft = 0;
 const anchor = new THREE.Vector3(), ray = new THREE.Raycaster(), ground = new THREE.Plane(), sph = new THREE.Spherical(), off = new THREE.Vector3();
 const tiltAt = d => THREE.MathUtils.lerp(1.3, 0.85, THREE.MathUtils.clamp(Math.log(d / 15) / Math.log(400 / 15), 0, 1));
 box.addEventListener('wheel', e => {                       // 부모에서 먼저 가로채 MapControls의 즉시 확대를 막음
+  if (state.mode === 'section') return;     // 단면은 중심 고정 휠
   e.preventDefault(); e.stopPropagation();
   if (!ctl.enabled) return;
   tween = null;
@@ -138,6 +140,9 @@ const VIEWS = {
   top: () => [center.clone().add(new THREE.Vector3(0, 650, 1)), center.clone()],   // 가장자리 흐림까지 한 화면에
 };
 let tween = null;
+const section = makeSection(scene, cam, ctl, renderer.domElement, trees, treeSet, () => {
+  tween = null; zoomLeft = 0; dragging = false;
+});
 function goView(k, dur = 1.2) {
   const [p, t] = VIEWS[k]();
   tween = { p0: cam.position.clone(), t0: ctl.target.clone(), p, t, s: performance.now(), d: dur * 1000 };
@@ -192,9 +197,14 @@ renderer.setAnimationLoop(now => {
     cam.position.lerpVectors(tween.p0, tween.p, e); ctl.target.lerpVectors(tween.t0, tween.t, e);
     if (k === 1) tween = null;
   }
-  if (!introOn) { if (!tween) glide(dt); else zoomLeft = 0; ctl.update(); if (!tween) clampTarget(dt); }
+  if (state.mode === 'section') section.update(now, dt);
+  else if (!introOn) { if (!tween) glide(dt); else zoomLeft = 0; ctl.update(); if (!tween) clampTarget(dt); }
   const c = step(now), t = now / 1000;
-  look.update(c, t, ctl.target); weather.update(c, t, ctl.target); treeSet.update(c, t, ctl.target); traffic.update(c, t, state.traffic, ctl.target); updateAudio(c);
+  const detail = state.mode === 'section';
+  look.update(c, t, ctl.target, detail); weather.update(c, t, ctl.target, detail);
+  treeSet.update(c, t, ctl.target);
+  if (!detail) traffic.update(c, t, state.traffic, ctl.target);
+  updateAudio(c);
   sun.target.position.copy(ctl.target); sun.position.copy(ctl.target).addScaledVector(c.sunDir, 300);
   renderer.info.reset(); look.composer.render();
   // 품질 단계 자동 낮춤 (SPEC §14): 3초 평균 30fps 미만이면 픽셀 비율을 1로
@@ -205,6 +215,7 @@ renderer.setAnimationLoop(now => {
   }
 });
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') tween = null;
+  if (e.key === 'Escape' && !document.getElementById('info').open) { tween = null; section.exit(); }
+  if (state.mode === 'section') return;
   if (e.code === 'Space' && !e.target.closest('button,input')) { e.preventDefault(); set({ traffic: !state.traffic }); }   // F7.1
 });

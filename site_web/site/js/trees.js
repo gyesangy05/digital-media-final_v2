@@ -46,17 +46,27 @@ export function makeTrees(scene, pts, treeGltf) {
   });
   scene.add(group);
 
-  let last = -1e9;
+  let last = -1e9, hidden = null;
+  const saved = new THREE.Matrix4();
+  function hide(i) {
+    if (hidden !== null) {
+      for (const m of [glow, cone]) { m.setMatrixAt(hidden, saved); m.instanceMatrix.needsUpdate = true; }
+    }
+    hidden = i; last = -1e9;
+    if (i === null) return;
+    glow.getMatrixAt(i, saved);
+    for (const m of [glow, cone]) { m.setMatrixAt(i, m4.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }
+  }
   function update(c, t, target) {
     group.visible = c.treesOn > 0.5;
     glowMat.opacity = 0.75 * c.lights; beamMat.opacity = 0.035 * c.lights;
     glow.visible = cone.visible = c.lights > 0.01;
     if (t - last > 0.5) {
       last = t;
-      const near = pts.map(p => [p.distanceToSquared(target), p]).sort((a, b) => a[0] - b[0]).slice(0, 4);
+      const near = pts.filter((_, i) => i !== hidden).map(p => [p.distanceToSquared(target), p]).sort((a, b) => a[0] - b[0]).slice(0, 4);
       near.forEach(([, p], i) => { spots[i].position.set(p.x, p.y + 0.3, p.z); spots[i].target.position.set(p.x, p.y + 7, p.z); });
     }
     for (const s of spots) { s.intensity = 60 * c.lights * (group.visible ? 1 : 0); }   // visible을 바꾸면 셰이더가 다시 컴파일되므로 세기만 조절
   }
-  return { group, update };
+  return { group, update, hide };
 }

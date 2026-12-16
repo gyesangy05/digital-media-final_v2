@@ -1,4 +1,5 @@
 // 가로수 선택과 2D 단면 (SPEC §9)
+import { readJSON, retry } from './loading.js';
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -12,8 +13,13 @@ const ink = { slab:0x3da260, cover:0x3da260, frame:0x774c31, trunk:0x774c31, str
   plate:0x48505c, pipe:0x1d69cc, tank:0x1d69cc, fog:0x35aee2 };
 const overlay = { transparent:true, fog:false, depthTest:false, depthWrite:false };
 
+function pointer(e, canvas) {
+  const r = canvas.getBoundingClientRect();
+  return { x:2*(e.clientX-r.left)/r.width-1, y:1-2*(e.clientY-r.top)/r.height };
+}
+
 // 판 번호와 위치 배열은 순서가 다르다.
-function treeIndex(pts, treeSet) {
+function treeIndex(pts, treeSet, canvas) {
   const ids = new Map(), slabs = [], merged = [], targets = [];
   const dist = (p, q) => (p.x-q.x)**2 + (p.z-q.z)**2;
   function nearest(p, list = pts) {
@@ -125,7 +131,7 @@ function treeIndex(pts, treeSet) {
   const ray = new THREE.Raycaster();
   function pick(e,cam) {
     if (state.noTrees || !treeSet.group.visible) return null;
-    ray.setFromCamera({x:2*e.clientX/innerWidth-1, y:1-2*e.clientY/innerHeight},cam);
+    ray.setFromCamera(pointer(e,canvas),cam);
     const hit = ray.intersectObjects(targets,false)[0];
     return hit ? ids.get(hit.object) ?? pts.indexOf(nearest(hit.point)) : null;
   }
@@ -172,7 +178,7 @@ function constrainYaw(theta,yaw) {
 }
 
 export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancelMotion) {
-  const index = treeIndex(pts,treeSet);
+  const index = treeIndex(pts,treeSet,canvas);
   const defaults = {};
   for (const key of ['enablePan','zoomToCursor','minDistance','maxDistance','minPolarAngle','maxPolarAngle','minAzimuthAngle','maxAzimuthAngle','mouseButtons','touches'])
     defaults[key] = ctl[key];
@@ -217,17 +223,18 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     const to = new THREE.Spherical().setFromVector3(p.clone().sub(t));
     const angle = to.theta-from.theta;
     to.theta = from.theta + Math.atan2(Math.sin(angle),Math.cos(angle));
-    move = { p,t,leaving,fade:index.amount.value,from,to,fov:cam.fov,target:ctl.target.clone(),start:performance.now() };
+    move = { p,t,leaving,duration:linking && leaving ? 1500 : 1200,fade:index.amount.value,from,to,fov:cam.fov,target:ctl.target.clone(),start:performance.now() };
   }
-  async function read(name) {
-    const r = await fetch('assets/data/'+name+'.json');
-    if (!r.ok) throw Error(name+' '+r.status);
-    return r.json();
+  function showFailure(err) {
+    console.error(err);
+    retry(error.querySelector('button'), (err.file || '단면') + ' 로딩 실패');
+    error.hidden = false;
   }
   let reading, prepared;
   function loadSource() {
-    return reading ??= Promise.all([read('section'),read('parts')])
+    return reading ??= Promise.all([readJSON('section.json'),readJSON('parts.json')])
       .then(data => source = data)
+      .catch(err => { showFailure(err); throw err; })
       .finally(() => { reading = null; });
   }
   async function warm(compile,idle) {
@@ -236,7 +243,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     await idle();
     if (pending || saved) return;
     const scale = index.height(index.hub)/drawing.meta.height;
-    const preview = makeSheet(scaledDrawing(drawing,scale),parts,cam);
+    const preview = makeSheet(scaledDrawing(drawing,scale),parts,cam,canvas);
     prepared = { scale, preview };
     await compile(preview.pivot);
   }
@@ -257,7 +264,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
       const scale = index.height(i)/drawing.meta.height;
       if (prepared?.scale === scale) sheet = prepared.preview;
       else {
-        sheet = makeSheet(scaledDrawing(drawing,scale),parts,cam);
+        sheet = makeSheet(scaledDrawing(drawing,scale),parts,cam,canvas);
         // 다른 높이의 시트는 첫 렌더까지 예열 프로그램을 유지한다.
         if (prepared) {
           const old = prepared.preview;
@@ -271,8 +278,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     } catch (err) {
       if (pending !== token) return;
       index.reset(); sheet?.dispose(); sheet = null;
-      console.error(err);
-      error.hidden = false; setTimeout(() => error.hidden = true,4000);
+      if (!err.file) showFailure(err);
       return;
     } finally {
       if (pending === token) { pending = null; canvas.classList.remove('loading'); }
@@ -285,7 +291,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     set({mode:'section',selTree:i});
     const yaw = Math.atan2(dir.x,dir.z);
     const target = sheet.place(pts[i],yaw);
-    const distance = sheet.fit();
+    const distance = saved.fit = sheet.fit();
     Object.assign(ctl, { enablePan:false, zoomToCursor:false, minDistance:5, maxDistance:distance*1.45,
       minPolarAngle:THREE.MathUtils.degToRad(65), maxPolarAngle:THREE.MathUtils.degToRad(115),
       minAzimuthAngle:wrap(yaw-limit), maxAzimuthAngle:wrap(yaw+limit),
@@ -293,6 +299,20 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
       touches:{ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_ROTATE} });
     root.hidden = false; $('markers').hidden = true;
     fly(target.clone().addScaledVector(dir,distance),target,false);
+  }
+  function resize() {
+    if (!saved || move?.leaving) return;
+    const distance = sheet.fit();
+    if (distance === saved.fit) return;
+    ctl.maxDistance = distance * 1.45;
+    if (move) {
+      move.to.radius = distance;
+      move.p.sub(move.t).setLength(distance).add(move.t);
+    } else {
+      const zoom = cam.position.distanceTo(ctl.target) / saved.fit;
+      cam.position.sub(ctl.target).setLength(clamp(distance * zoom, ctl.minDistance, ctl.maxDistance)).add(ctl.target);
+    }
+    saved.fit = distance;
   }
   function exit() {
     flash = null; pending = null; canvas.classList.remove('loading');
@@ -308,7 +328,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
   $('back').onclick = exit;
   function update(now,dt,instant = false) {
     if (move) {
-      const k = instant ? 1 : clamp((now-move.start)/(linking && move.leaving ? 1500 : 1200),0,1), u = k*k*(3-2*k);
+      const k = instant ? 1 : clamp((now-move.start)/move.duration,0,1), u = k*k*(3-2*k);
       const {from,to} = move;
       index.fade(lerp(move.fade,move.leaving ? 0 : 1,u));
       ctl.target.lerpVectors(move.target,move.t,u);
@@ -378,7 +398,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     const i = index.pick(e,cam);
     if (i !== null) enter(i);
   });
-  return { update, exit, egg, tick, warm };
+  return { update, exit, egg, tick, warm, resize };
 }
 
 // 지반을 넘는 관은 y=0에서 지상 폭과 지하 폭을 연결한다.
@@ -425,7 +445,7 @@ function soilMap() {
 }
 
 // 도면 좌표의 원점은 지반, 회전축은 시트 가운데
-function makeSheet(data, parts, cam) {
+function makeSheet(data, parts, cam, canvas) {
   const [left,bottom,right,top] = data.meta.sheet;
   const mid = (bottom+top)/2, width = right-left;
   const pivot = new THREE.Group(), paper = new THREE.Group();
@@ -482,7 +502,7 @@ function makeSheet(data, parts, cam) {
 
   const ray = new THREE.Raycaster();
   function hit(e) {
-    ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cam);
+    ray.setFromCamera(pointer(e,canvas),cam);
     return ray.intersectObjects(faces,false).length > 0;
   }
   const ring = add(new THREE.Mesh(new THREE.RingGeometry(.96,1,96),
@@ -560,8 +580,9 @@ function makeSheet(data, parts, cam) {
     return pivot.position.clone();
   }
   function fit() {
-    const h = Math.max(.5,1-152/innerHeight);
-    return Math.max(12,Math.max((top-bottom)/h,Math.max(2*half,width)/(cam.aspect*.94))/(2*Math.tan(29*Math.PI/180)));
+    const rect = canvas.getBoundingClientRect();
+    const h = Math.max(.5,1-152/rect.height);
+    return Math.max(12,Math.max((top-bottom)/h,Math.max(2*half,width)/(rect.width/rect.height*.94))/(2*Math.tan(29*Math.PI/180)));
   }
   function update(now,dt,moving,flash) {
     tint.lerpColors(ivory,cloud,clamp(cur.rain,0,1)).lerp(dusk,cur.night);
@@ -591,9 +612,11 @@ function makeSheet(data, parts, cam) {
     shade.material.opacity = weather === 'clear' ? .25 : rain ? 0 : .12+.78*t/12;
     if (moving) return;
     cam.updateMatrixWorld(); pivot.updateMatrixWorld(true);
+    const rect = canvas.getBoundingClientRect(), origin = $('markers').getBoundingClientRect();
     for (const {id,button,point} of markers) {
       p.copy(point).applyMatrix4(paper.matrixWorld).project(cam);
-      const x = (1+p.x)*innerWidth/2, y = (1-p.y)*innerHeight/2;
+      const x = rect.left-origin.left+(1+p.x)*rect.width/2;
+      const y = rect.top-origin.top+(1-p.y)*rect.height/2;
       button.style.transform = 'translate('+x+'px,'+y+'px)';
       if (id === 'store') $('hubHint').style.transform = button.style.transform;
     }

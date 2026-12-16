@@ -172,8 +172,11 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
     });
     return list.length ? { list, a: Math.min(...list.map(z => z.a)), b: Math.max(...list.map(z => z.b)) } : null;
   });
+  const held = crossingsW.map(() => new Set()), ask = [], push = new Set();
+  const starved = crossingsW.map(() => null);
   function reserve(dt) {
-    const held = crossingsW.map(() => new Set()), ask = [], push = new Set();
+    for (const groups of held) groups.clear();
+    ask.length = 0; push.clear(); starved.fill(null);
     const hold = k => { for (const z of zones[k.li].list) if (k.s - k.len / 2 < z.b) held[z.r].add(z.g); };
     for (const k of cars) {
       const Z = zones[k.li];
@@ -188,12 +191,11 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
       if (Z && !k.held && !k.grant && k.s - k.len / 2 <= Z.b && (push.has(k) || Z.a - k.s - k.len / 2 < 15)) ask.push(k);
     }
     ask.sort((a, b) => push.has(b) - push.has(a) || b.wait - a.wait);
-    const starved = crossingsW.map(() => null);
     for (const k of ask) {
       const Z = zones[k.li];
       // 나갈 길이 막힌 차(교차점 안에서 앞차 뒤에 서게 될 차)는 들여보내지 않음
       const o = k.lead, blocked = !push.has(k) && o && o.v < 0.5 && o.pos.distanceTo(k.pos) < Z.b - k.s + k.len + o.len / 2;
-      const ok = !blocked && Z.list.every(z => [...held[z.r]].every(g => g === z.g) && (push.has(k) || !starved[z.r] || starved[z.r] === z.g));
+      const ok = !blocked && Z.list.every(z => (!held[z.r].size || (held[z.r].size === 1 && held[z.r].has(z.g))) && (push.has(k) || !starved[z.r] || starved[z.r] === z.g));
       if (ok) { k.grant = true; k.wait = 0; hold(k); continue; }
       k.wait += dt;
       if (k.wait > 8) for (const z of Z.list) starved[z.r] ??= z.g;
@@ -236,23 +238,28 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
   const spray = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)),
     new THREE.PointsMaterial({ color: '#cfdae2', size: 0.42, map: new THREE.CanvasTexture(dot), transparent: true, opacity: 0.6, depthWrite: false }));
   spray.frustumCulled = false; group.add(spray);
-  let sn = 0;
+  let sn = 0, alive = 0;
+  spray.visible = false;
   function splash(k, at, d, dt) {
     for (let n = Math.random() + k.v * dt * (low ? 8 : 24); n >= 1; n--) {
       const i = sn = (sn + 1) % NS, s = Math.random() < 0.5 ? -1 : 1, back = k.len * 0.34;
       sp[i * 3] = at.x - d.x * back - d.z * s * 0.85; sp[i * 3 + 1] = at.y + 0.1; sp[i * 3 + 2] = at.z - d.z * back + d.x * s * 0.85;
       sv[i * 3] = -d.x * k.v * rnd(0.1, 0.4) - d.z * s * rnd(0, 1.2); sv[i * 3 + 1] = rnd(0.6, 2.2); sv[i * 3 + 2] = -d.z * k.v * rnd(0.1, 0.4) + d.x * s * rnd(0, 1.2);
+      if (life[i] <= 0) alive++;
       life[i] = rnd(0.3, 0.6);
     }
   }
   function moveSpray(dt) {
+    if (!alive) return;
     for (let i = 0; i < NS; i++) {
       if (life[i] <= 0) continue;
-      if ((life[i] -= dt) <= 0) { sp[i * 3 + 1] = -999; continue; }
+      life[i] -= dt;
+      if (life[i] <= 0) { alive--; sp[i * 3 + 1] = -999; continue; }
       sv[i * 3 + 1] -= 6 * dt;
       for (let j = 0; j < 3; j++) sp[i * 3 + j] += sv[i * 3 + j] * dt;
     }
-    spray.geometry.attributes.position.needsUpdate = true;
+    spray.visible = alive > 0;
+    if (spray.visible) spray.geometry.attributes.position.needsUpdate = true;
   }
 
   // ---- 사람: 걷는 남자(다리를 엉덩이에서 흔듦)와 서 있는 여자(치마라 다리 통째) ----
@@ -354,10 +361,13 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
       k.held = false;
       if (k.s >= laneLen[k.li]) {
         const first = Math.floor(Math.random() * lanes.length);
-        const li = [k.li, ...lanes.map((_, i) => (first + i) % lanes.length).filter(i => way[i] === way[k.li])].find(i => {
+        let li;
+        for (let j = -1; j < lanes.length; j++) {
+          const i = j < 0 ? k.li : (first + j) % lanes.length;
+          if (way[i] !== way[k.li]) continue;
           lanes[i].at(0, pos, dir);
-          return cars.every(o => o === k || o.held || o.pos.distanceTo(pos) > (o.len + k.len) / 2 + 6);
-        });
+          if (cars.every(o => o === k || o.held || o.pos.distanceTo(pos) > (o.len + k.len) / 2 + 6)) { li = i; break; }
+        }
         if (li === undefined) { k.s = laneLen[k.li]; k.held = true; }
         else { k.li = li; k.s = 0; k.age = 0; lanes[li].at(0, k.pos, k.dir); }
       }
@@ -373,6 +383,7 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
 
     // 사람: 경로를 오가거나(폭염 낮) 가로수 그늘로 모임. 수가 줄 때는 멀리 있는 사람부터, 가까우면 천천히 작아짐
     const us = c.umbrella;
+    umb.visible = us > 0.01;
     people.forEach((p, n) => {
       const w = walks[p.wi];
       p.g += ((p.spot ? c.gather : 0) - p.g) * Math.min(1, dt * 0.5);
@@ -393,7 +404,7 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
       const far = target && pos.distanceTo(target) > 140;
       p.vis = far ? want : p.vis + (want - p.vis) * Math.min(1, dt * 0.8);
       const pp = parts[p.kind], cfg = PEOPLE[p.kind];
-      if (p.vis < 0.02) { for (const pc of pp) pc.im.setMatrixAt(p.k, zero); umb.setMatrixAt(n, zero); return; }
+      if (p.vis < 0.02) { for (const pc of pp) pc.im.setMatrixAt(p.k, zero); if (umb.visible) umb.setMatrixAt(n, zero); return; }
       p.ph += p.v * c.walkSpeed * moving * dt * 5.5;
       const sw = Math.sin(p.ph) * 0.45 * moving * Math.min(1, c.walkSpeed * 2);
       yaw(dir);
@@ -403,10 +414,10 @@ export function makeTraffic(scene, paths, low, vehGltf, pplGltf) {
         else if (pc.follow === 'base') pc.im.setMatrixAt(p.k, base);
         else pc.im.setMatrixAt(p.k, m.multiplyMatrices(base, loc.makeRotationX(pc.follow === 'L' ? sw : -sw).setPosition(cfg.hip[pc.follow])));
       }
-      umb.setMatrixAt(n, us > 0.01 ? m.multiplyMatrices(base, loc.makeScale(us, us, us).setPosition(cfg.at)) : zero);
+      if (umb.visible) umb.setMatrixAt(n, m.multiplyMatrices(base, loc.makeScale(us, us, us).setPosition(cfg.at)));
     });
     for (const kind in parts) for (const pc of parts[kind]) pc.im.instanceMatrix.needsUpdate = true;
-    umb.instanceMatrix.needsUpdate = true;
+    if (umb.visible) umb.instanceMatrix.needsUpdate = true;
   }
   update({ carSpeed: 0, sink: 0, people: 0, umbrella: 0, gather: 0, walkSpeed: 0, night: 0 }, 0, true);
   return { group, update, attach, cars, people, zones, stops, phase };

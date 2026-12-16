@@ -6,15 +6,15 @@ export const state = { weather: 'heat', time: 'day', noTrees: false, treeLights:
 const subs = [];
 export const on = f => subs.push(f);
 export function set(patch, instant = false) {
-  if (patch.time === 'night' && state.time !== 'night') patch.treeLights = true;   // F3.6
-  const clear = state.weather === 'clear' || patch.weather === 'clear';
-  Object.assign(state, patch);
-  if (Object.keys(patch).some(k => ['weather','time','treeLights','noTrees'].includes(k))) {
-    retarget();
-    quick = clear;
-    if (instant) { from = clone(to); step(t0); }
-  }
-  subs.forEach(f => f(state, patch));
+  if (patch.time === 'night' && state.time !== 'night') patch = { ...patch, treeLights: true };   // F3.6
+  const changed = {};
+  for (const k in patch) if (patch[k] !== state[k]) changed[k] = patch[k];
+  const keys = Object.keys(changed);
+  if (!keys.length) return;
+  const quick = state.weather === 'clear' || changed.weather === 'clear';
+  Object.assign(state, changed);
+  if (keys.some(k => ['weather','time','treeLights','noTrees'].includes(k))) retarget(quick, instant);
+  subs.forEach(f => f(state, changed));
 }
 
 const C = h => new THREE.Color(h);
@@ -83,16 +83,33 @@ export function goal(s = state) {
 
 const clone = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.clone ? v.clone() : v]));
 export const cur = clone(goal());
-let quick = false, from = clone(cur), to = clone(cur), t0 = 0;
-function retarget() { from = clone(cur); to = goal(); t0 = performance.now(); }
+let to = goal();
+const active = new Map();
+function retarget(quick, instant) {
+  const next = goal(), start = performance.now();
+  for (const k in next) {
+    const b = next[k];
+    if (b === to[k] || b.equals?.(to[k])) continue;
+    if (instant) {
+      active.delete(k);
+      if (b.copy) cur[k].copy(b);
+      else cur[k] = b;
+      continue;
+    }
+    const from = cur[k].clone ? cur[k].clone() : cur[k];
+    active.set(k, { from, start, duration: (quick ? BASE : DUR[k] || BASE) * 1000 });
+  }
+  to = next;
+}
 
 export function step(now) {
-  for (const k in to) {
-    const d = (quick ? BASE : DUR[k] || BASE) * 1000, x = Math.max(0, Math.min(1, (now - t0) / d)), e = x * x * (3 - 2 * x);
-    const a = from[k], b = to[k];
+  for (const [k, { from: a, start, duration }] of active) {
+    const x = Math.max(0, Math.min(1, (now - start) / duration)), e = x * x * (3 - 2 * x);
+    const b = to[k];
     if (b.isColor) cur[k].lerpColors(a, b, e);
     else if (b.isVector3) cur[k].lerpVectors(a, b, e).normalize();
     else cur[k] = a + (b - a) * e;
+    if (x === 1) active.delete(k);
   }
   return cur;
 }

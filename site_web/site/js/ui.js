@@ -7,7 +7,8 @@ export function initUI() {
   // data-set="key:value" → 그 값으로, data-toggle="key" → 켜고 끔
   $('[data-set]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-disabled') === 'true') return;
-    const [k, v] = b.dataset.set.split(':'); set({ [k]: v });
+    const [k, v] = b.dataset.set.split(':');
+    if (state[k] !== v) set({ [k]: v });
   });
   $('[data-toggle]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-disabled') === 'true') return;

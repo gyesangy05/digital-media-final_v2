@@ -44,6 +44,7 @@ export function makeTrees(scene, pts, treeGltf) {
   // 야간 조명과 별개로 같은 원판에 연결 빛을 더한다.
   const pulse = inst(disc, new THREE.MeshBasicMaterial({ ...add, map:glowTex, toneMapped:false }), 0.08);
   pulse.visible = false; pulse.renderOrder = 6;
+  pulse.setColorAt(0, new THREE.Color(0)); // 첫 파동과 같은 instanceColor 셰이더 사용
   const light = new THREE.Color();
   let wave;
   function startWave(origin, now) {
@@ -91,5 +92,5 @@ export function makeTrees(scene, pts, treeGltf) {
     }
     for (const s of spots) { s.intensity = 60 * c.lights * (group.visible ? 1 : 0); }   // visible을 바꾸면 셰이더가 다시 컴파일되므로 세기만 조절
   }
-  return { group, update, hide, startWave, stopWave: () => { wave = null; pulse.visible = false; }, waving: () => !!wave };
+  return { group, pulse, update, hide, startWave, stopWave: () => { wave = null; pulse.visible = false; }, waving: () => !!wave };
 }

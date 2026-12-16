@@ -224,6 +224,22 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     if (!r.ok) throw Error(name+' '+r.status);
     return r.json();
   }
+  let reading, prepared;
+  function loadSource() {
+    return reading ??= Promise.all([read('section'),read('parts')])
+      .then(data => source = data)
+      .finally(() => { reading = null; });
+  }
+  async function warm(compile,idle) {
+    if (pending || saved || source) return;
+    const [drawing,parts] = await loadSource();
+    await idle();
+    if (pending || saved) return;
+    const scale = index.height(index.hub)/drawing.meta.height;
+    const preview = makeSheet(scaledDrawing(drawing,scale),parts,cam);
+    prepared = { scale, preview };
+    await compile(preview.pivot);
+  }
   async function enter(i) {
     if (pending || saved || linking) return;
     error.hidden = true;
@@ -232,15 +248,23 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     canvas.classList.add('loading');
     try {
       if (!source) {
-        const data = await Promise.all([read('section'),read('parts')]);
+        await loadSource();
         if (pending !== token) return;
-        source = data;
       }
       if (state.noTrees || down) return;
       dir = roadNormal(pts[i],cam.position,lanes);
       const [drawing,parts] = source;
       const scale = index.height(i)/drawing.meta.height;
-      sheet = makeSheet(scaledDrawing(drawing,scale),parts,cam);
+      if (prepared?.scale === scale) sheet = prepared.preview;
+      else {
+        sheet = makeSheet(scaledDrawing(drawing,scale),parts,cam);
+        // 다른 높이의 시트는 첫 렌더까지 예열 프로그램을 유지한다.
+        if (prepared) {
+          const old = prepared.preview;
+          requestAnimationFrame(() => requestAnimationFrame(() => old.dispose()));
+        }
+      }
+      prepared = null;
       scene.add(sheet.pivot);
       hover(null);
       index.hideSelected(i);
@@ -354,7 +378,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     const i = index.pick(e,cam);
     if (i !== null) enter(i);
   });
-  return { update, exit, egg, tick };
+  return { update, exit, egg, tick, warm };
 }
 
 // 지반을 넘는 관은 y=0에서 지상 폭과 지하 폭을 연결한다.
@@ -523,13 +547,13 @@ function makeSheet(data, parts, cam) {
     button.className = id; button.setAttribute('aria-label',part.name);
     button.textContent = part.name[0];
     button.onclick = () => select(id);
-    $('markers').append(button);
     markers.push({id,button,point:new V(...data.groups[id].anchor,0)});
   }
   const animate = particles(data,add,top);
   const p = new V();
   let start, weather;
   function place(base,yaw) {
+    for (const {button} of markers) $('markers').append(button);
     pivot.rotation.y = yaw;
     pivot.visible = true; weather = null; select(null);
     pivot.position.copy(base); pivot.position.y += mid;

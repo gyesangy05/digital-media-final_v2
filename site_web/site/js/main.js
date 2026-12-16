@@ -1,6 +1,7 @@
 // 진입점: 렌더러, 카메라, 루프, 품질 단계 (SPEC §1, §13, §14). 상태별 표현은 look/weather/trees
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { makeTrees } from './trees.js';
 import { makeSection } from './section.js';
@@ -79,7 +80,19 @@ sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
 scene.add(sun, sun.target);
 
 // ---- 데이터 ----
-const paths = await (await fetch('assets/data/paths.json')).json();
+const pct = document.getElementById('pct'), load = document.getElementById('load'), intro = document.getElementById('intro'), start = document.getElementById('start');
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);   // 모델은 gltfpack(meshopt)으로 압축
+const city = gltf.loadAsync('assets/model/jinheung.glb', e => {
+  if (e.total) pct.textContent = Math.round(e.loaded / e.total * 100) + '%';
+}).catch(err => {
+  console.error(err);
+  load.textContent = '모델을 불러오지 못했습니다';
+  return null;
+});
+const [paths, vehGltf, pplGltf, treeGltf] = await Promise.all([
+  fetch('assets/data/paths.json').then(r => r.json()),
+  ...['vehicles', 'people', 'tree'].map(n => gltf.loadAsync(`assets/model/${n}.glb`)),
+]);
 const trees = paths.trees.map(p => new THREE.Vector3(...p));
 const R = paths.bounds.r;
 const center = trees.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / trees.length);
@@ -88,27 +101,59 @@ const center = trees.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplySca
   for (const p of trees) for (const q of trees) { const d = p.distanceToSquared(q); if (d > best) { best = d; fade.uFadeA.value.copy(p); fade.uFadeB.value.copy(q); } }
 }
 const look = makeLook({ renderer, scene, cam, hemi, sun, low: LOW });
-const [vehGltf, pplGltf, treeGltf] = await Promise.all(['vehicles', 'people', 'tree'].map(n => new GLTFLoader().loadAsync(`assets/model/${n}.glb`)));   // 차·사람·가로수 모형 (Rhino)
 const treeSet = makeTrees(scene, trees, treeGltf);
 const traffic = makeTraffic(scene, paths, LOW, vehGltf, pplGltf);
 const weather = makeWeather({ scene, renderer, cam, trees, low: LOW });
-weather.setEnv(goal());
+const patchFade = o => o.material && [].concat(o.material).forEach(edgeFade);
+scene.traverse(patchFade);
 on((s, patch) => { if ('weather' in patch || 'time' in patch || 'noTrees' in patch) weather.setEnv(goal()); });
 initUI(); initAudio();
 
 // ---- 모델 ----
-const pct = document.getElementById('pct'), load = document.getElementById('load'), intro = document.getElementById('intro'), start = document.getElementById('start');
+// 실제 장면 패스와 같은 출력 색 공간과 조명으로 컴파일. 비동기 대기 전 타깃 복구.
+function compile(object) {
+  const previous = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(look.composer.readBuffer);
+    if (renderer.compileAsync) return renderer.compileAsync(object, cam, scene);
+    renderer.compile(object, cam, scene);
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
+}
+const idle = () => new Promise(resolve => requestAnimationFrame(() => {
+  if (window.requestIdleCallback) window.requestIdleCallback(resolve, { timeout: 250 });
+  else setTimeout(resolve, 0);
+}));
+let warming = false;
+async function warmModes() {
+  if (warming) return;
+  warming = true;
+  for (const task of [
+    () => section.warm(compile, idle),
+    look.warmBloom,
+    () => compile(weather.water()),
+    () => compile(weather.rain),
+    () => compile(treeSet.pulse),
+  ]) {
+    await idle();
+    try { await task(); } catch (err) { console.warn('예열 생략', err); }
+  }
+}
 // 인트로(F1.1): 알약 창 안에서 3D가 천천히 돎 → 시작하면 창이 화면 전체로 커지고, 조작 안내 뒤 전경으로
 let introOn = true, orbit = 0;
 const guide = document.getElementById('guide');
 start.onclick = () => {
+  warmModes();
   intro.classList.add('fly');
   setTimeout(() => { intro.classList.add('done'); introOn = false; ctl.enabled = true; goView('air', 2); guide.hidden = false; }, 900);
   const close = () => { guide.classList.add('done'); setTimeout(() => guide.hidden = true, 600); };
   setTimeout(close, 4200); guide.onclick = close;
 };
 ctl.enabled = false;
-new GLTFLoader().load('assets/model/jinheung.glb', g => {
+let compiling = false;
+city.then(async g => {
+  if (!g) return;
   const hsl = {};
   g.scene.traverse(o => {
     if (!o.isMesh) return;
@@ -127,10 +172,18 @@ new GLTFLoader().load('assets/model/jinheung.glb', g => {
     g.scene.traverse(o => { if (o.name.startsWith('far_ground')) b.expandByObject(o); });
     if (!b.isEmpty()) fade.uBox.value.set(b.min.x, b.min.z, b.max.x, b.max.z); }
   look.attach(g.scene); weather.attach(g.scene); traffic.attach(g.scene); weather.setEnv(goal());
-  scene.traverse(o => o.material && [].concat(o.material).forEach(edgeFade));
+  scene.traverse(patchFade);
+  compiling = true;
+  try {
+    // 가려진 수면과 파동 등은 첫 장면에서 제외. 실제 부모와 가시성은 그대로 둔다.
+    const visible = new THREE.Group();
+    scene.traverseVisible(o => { if (o.material) visible.children.push(o); });
+    await compile(visible);
+  } catch (err) { console.warn('초기 예열 생략', err); }
+  finally { compiling = false; }
   start.disabled = false; load.textContent = '시작하기'; start.focus();
-}, e => { if (e.total) pct.textContent = Math.round(e.loaded / e.total * 100) + '%'; },
-() => { load.textContent = '모델을 불러오지 못했습니다'; });
+  if (!introOn) warmModes();
+});
 if (new URLSearchParams(location.search).has('skip')) { intro.classList.add('done'); introOn = false; ctl.enabled = true; }
 
 // ---- 시점 (F2.3) ----
@@ -187,6 +240,7 @@ const dbg = document.getElementById('debug'); dbg.hidden = !DEBUG;
 if (DEBUG) Object.assign(window, { ctl, cam, trees, state, scene, traffic });
 let frames = 0, last = performance.now(), slowN = 0, slowT = performance.now(), prev = performance.now();
 renderer.setAnimationLoop(now => {
+  if (compiling) return;
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
   if (introOn) {                                            // 인트로 창 안의 느린 회전
     orbit += dt * 0.06;

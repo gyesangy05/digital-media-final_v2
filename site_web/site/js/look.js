@@ -143,5 +143,20 @@ export function makeLook({ renderer, scene, cam, hemi, sun, low }) {
     for (const m of lamps) { m.emissive.copy(WARM); m.emissiveIntensity = 1.4 * c.night; }
   }
   function setSize(w, h) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); grade.uniforms.uAspect.value = w / h; }
-  return { composer, update, attach, setSize };
+  function warmBloom() {
+    if (!bloom || bloom.enabled) return;
+    const previous = renderer.getRenderTarget(), screen = bloom.renderToScreen;
+    const scratch = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
+    try {
+      bloom.renderToScreen = false;
+      renderer.setRenderTarget(scratch);
+      renderer.clear();
+      bloom.render(renderer, null, scratch, 0, false);
+    } finally {
+      renderer.setRenderTarget(previous);
+      bloom.renderToScreen = screen;
+      scratch.dispose();
+    }
+  }
+  return { composer, update, attach, setSize, warmBloom };
 }

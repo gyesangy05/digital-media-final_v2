@@ -1,75 +1,3 @@
-  // 앞뒤 면과 그림자에 같은 디더링을 사용한다.
-  const restore = [], faded = [], amount = { value:0 };
-  function fade(u) {
-    amount.value = u;
-    for (const [mat,opacity] of faded) mat.opacity = lerp(opacity,.15,u);
-  }
-  function dither(mat, masked) {
-    const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + 'section' + masked;
-    mat.onBeforeCompile = (sh,renderer) => {
-      compile.call(mat,sh,renderer);
-      sh.uniforms.treeFade = amount;
-      if (masked) {
-        sh.vertexShader = 'attribute float treeMask; varying float maskValue;\n' +
-          sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nmaskValue = treeMask;');
-        sh.fragmentShader = 'varying float maskValue;\n' + sh.fragmentShader;
-      }
-      sh.fragmentShader = 'uniform float treeFade;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\n' +
-        (masked ? 'if(maskValue > 1.5) discard; if(maskValue > 0.5)' : '') +
-        '{ float grain = fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));' +
-        'if(grain < treeFade * .85) discard; }');
-    };
-  }
-  function soften(m,masked) {
-    const original = m.material, depth = m.customDepthMaterial;
-    const mat = m.material = original.clone();
-    mat.onBeforeCompile = original.onBeforeCompile;
-    mat.customProgramCacheKey = original.customProgramCacheKey;
-    if (masked) dither(mat,true);
-    else {
-      mat.transparent = true; mat.depthWrite = false;
-      faded.push([mat,original.opacity]);
-    }
-    m.customDepthMaterial = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
-    dither(m.customDepthMaterial,masked);
-    restore.push(() => {
-      mat.dispose(); m.customDepthMaterial.dispose();
-      m.material = original; m.customDepthMaterial = depth;
-    });
-  }
-  function hide(i) {
-    treeSet.hide(i);
-    if (i === null) {
-      for (const undo of restore) undo();
-      restore.length = faded.length = 0;
-      return;
-    }
-    fade(0);
-    const center = pts[i], slab = slabs[i], visible = slab.visible;
-    slab.visible = false;
-    restore.push(() => slab.visible = visible);
-    pts.forEach((p,j) => {
-      if (j !== i && dist(center,p)<=36 && slabs[j]) soften(slabs[j],false);
-    });
-    // 가지가 중심에서 3m까지 뻗는 것으로 보고 후보 범위를 넓힌다.
-    const candidates = pts.filter(q => dist(center,q)<=144), p = new V();
-    for (const m of merged) {
-      const geo = m.geometry, pos = geo.attributes.position;
-      const mask = geo.attributes.treeMask ?? new THREE.Uint8BufferAttribute(new Uint8Array(pos.count),1);
-      mask.array.fill(0);
-      m.updateWorldMatrix(true,false);
-      for (let k=0; k<pos.count; k++) {
-        p.fromBufferAttribute(pos,k).applyMatrix4(m.matrixWorld);
-        if (dist(center,p)>81) continue;
-        const owner = nearest(p,candidates);
-        if (dist(center,owner)<=36) mask.setX(k,owner===center ? 2 : 1);
-      }
-      geo.setAttribute('treeMask',mask); mask.needsUpdate = true;
-      soften(m,true);
-    }
-  }
 // 가로수 선택과 2D 단면 (SPEC §9)
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -107,39 +35,122 @@ function treeIndex(pts, treeSet) {
     }
   }
 
-  // 합쳐진 메시는 인덱스만 임시로 접는다. 그림자에도 같은 결과가 적용된다.
-  const restore = [];
-  function hide(i) {
-    treeSet.hide(i);
-    if (i === null) {
-      for (const undo of restore) undo();
-      restore.length = 0;
-      return;
-    }
-    const slab = slabs[i];
-    slab.visible = false;
-    restore.push(() => slab.visible = true);
-    const center = pts[i], neighbors = pts.filter(q => dist(center,q) < 36);
-    const a = new V(), b = new V();
-    for (const m of merged) {
-      const { index, attributes:{ position } } = m.geometry;
-      const arr = index.array, saved = [];
-      for (let k = 0; k < arr.length; k += 3) {
-        a.fromBufferAttribute(position,arr[k]);
-        a.add(b.fromBufferAttribute(position,arr[k+1])).add(b.fromBufferAttribute(position,arr[k+2]));
-        a.multiplyScalar(1/3).applyMatrix4(m.matrixWorld);
-        if (dist(center,a) > 9 || nearest(a,neighbors) !== center) continue;
-        saved.push(k, arr[k+1], arr[k+2]);
-        arr[k+1] = arr[k+2] = arr[k];
-      }
-      index.needsUpdate = true;
-      restore.push(() => {
-        for (let j = 0; j < saved.length; j += 3) {
-          arr[saved[j]+1] = saved[j+1]; arr[saved[j]+2] = saved[j+2];
+  const restore = [], faded = [], amount = { value:0 };
+  const masks = new WeakMap();
+  function fade(u) {
+    amount.value = u;
+    for (const [mat,opacity] of faded) mat.opacity = lerp(opacity,.15,u);
+  }
+  function reset() {
+    treeSet.hide(null);
+    for (const undo of restore) undo();
+    restore.length = faded.length = 0;
+    fade(0);
+  }
+  function cut(i,dir,pit,scene) {
+    treeSet.hide(i); // 조명 원판과 빛기둥만
+    const center = pts[i];
+    const uniforms = {
+      cutBase:{value:center}, cutDir:{value:dir}, treeFade:amount,
+      pitSize:{value:new V(pit.left,pit.right,pit.depth)}
+    };
+    function patch(mat,kind,shadow=false) {
+      const compile = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+      mat.customProgramCacheKey = () => key+'-section-'+kind+'-'+shadow;
+      mat.onBeforeCompile = (sh,renderer) => {
+        compile.call(mat,sh,renderer);
+        Object.assign(sh.uniforms,uniforms);
+        const merged = kind==='merged', ground = kind==='ground';
+        const vary = 'varying vec2 cutXZ; varying float cutOwner;\n';
+        const owner = merged ? 'treeMask' : kind==='neighbor' ? '1.0' : '2.0';
+        sh.vertexShader = vary + 'uniform vec3 cutBase, cutDir;\n' +
+          (merged ? 'attribute float treeMask;\n' : '') +
+          sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+            vec2 deltaXZ = (modelMatrix * vec4(transformed,1.)).xz - cutBase.xz;
+            cutXZ = vec2(dot(deltaXZ,vec2(cutDir.z,-cutDir.x)),dot(deltaXZ,cutDir.xz));
+            cutOwner = ${owner};`);
+        const test = ground ? `
+          if (cutXZ.x > pitSize.x && cutXZ.x < pitSize.y &&
+              cutXZ.y > 0. && cutXZ.y < pitSize.z) discard;` : `
+          if (cutOwner > 1.5) {
+            if (cutXZ.y > 0.) discard;
+          } else if (cutOwner > .5) {
+            float grain = fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+            if (grain < treeFade * .85) discard;
+          }`;
+        sh.fragmentShader = vary+'uniform vec3 pitSize; uniform float treeFade;\n' +
+          sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n'+test);
+        if (!shadow && !ground) {
+          sh.uniforms.cutInk = {value:new THREE.Color(merged ? 0x503220 : 0x266e3e)};
+          sh.fragmentShader = 'uniform vec3 cutInk;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',
+            '#include <opaque_fragment>\nif (cutOwner > 1.5 && !gl_FrontFacing) gl_FragColor = vec4(cutInk,1.);');
         }
-        index.needsUpdate = true;
+      };
+    }
+    function apply(m,kind) {
+      const original = m.material, depth = m.customDepthMaterial;
+      const mat = m.material = original.clone();
+      mat.onBeforeCompile = original.onBeforeCompile;
+      mat.customProgramCacheKey = original.customProgramCacheKey;
+      if (kind==='neighbor') {
+        mat.transparent = true; mat.depthWrite = false;
+        faded.push([mat,original.opacity]);
+      } else {
+        if (kind!=='ground') {
+          mat.side = THREE.DoubleSide;
+          // 투명 판의 앞뒤를 한 번에 그려 면 방향과 깊이를 유지한다.
+          mat.forceSinglePass = true;
+          if (kind==='slab') { mat.transparent = false; mat.opacity = 1; }
+          mat.depthWrite = true;
+        }
+        patch(mat,kind);
+      }
+      if (m.castShadow) {
+        m.customDepthMaterial = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+        patch(m.customDepthMaterial,kind,true);
+      }
+      restore.push(() => {
+        if (kind==='ground' && original.envMap!==mat.envMap) {
+          original.envMap = mat.envMap; original.needsUpdate = true;
+        }
+        mat.dispose(); m.material = original;
+        if (m.customDepthMaterial !== depth) {
+          m.customDepthMaterial.dispose(); m.customDepthMaterial = depth;
+        }
       });
     }
+    apply(slabs[i],'slab');
+    pts.forEach((p,j) => {
+      if (j !== i && dist(center,p)<=36 && slabs[j]) apply(slabs[j],'neighbor');
+    });
+    // 가지 길이 3m를 감안해 소속 후보를 12m까지 찾는다.
+    const candidates = pts.filter(q => dist(center,q)<=144), p = new V();
+    for (const m of merged) {
+      const geo = m.geometry, pos = geo.attributes.position, old = geo.attributes.treeMask;
+      let mask = masks.get(geo);
+      if (!mask) {
+        mask = new THREE.Uint8BufferAttribute(new Uint8Array(pos.count),1);
+        masks.set(geo,mask);
+      }
+      mask.array.fill(0); mask.needsUpdate = true;
+      m.updateWorldMatrix(true,false);
+      for (let k=0; k<pos.count; k++) {
+        p.fromBufferAttribute(pos,k).applyMatrix4(m.matrixWorld);
+        if (dist(center,p)>81) continue;
+        const owner = nearest(p,candidates);
+        if (dist(center,owner)<=36) mask.setX(k,owner===center ? 2 : 1);
+      }
+      geo.setAttribute('treeMask',mask);
+      restore.push(() => old ? geo.setAttribute('treeMask',old) : geo.deleteAttribute('treeMask'));
+      apply(m,'merged');
+    }
+    scene.traverse(m => {
+      if (m.isMesh && (/^(ground_|far_ground|mark)/.test(m.name) || m.userData.sectionGround))
+        apply(m,'ground');
+    });
+  }
+  function height(i) {
+    return new THREE.Box3().setFromObject(slabs[i],true).max.y-pts[i].y;
   }
   const ray = new THREE.Raycaster();
   function pick(e,cam) {
@@ -161,7 +172,7 @@ function treeIndex(pts, treeSet) {
     mat.opacity = .9;
     mat.emissive?.setHex(0x395668);
   }
-  return { hide, pick, highlight, fade, amount };
+  return { cut, reset, height, pick, highlight, fade, amount };
 }
 
 // XZ 평면에서 각 차선 선분으로 투영하고 범위 밖은 끝점으로 제한한다.
@@ -194,7 +205,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
   const defaults = {};
   for (const key of ['enablePan','zoomToCursor','minDistance','maxDistance','minPolarAngle','maxPolarAngle','minAzimuthAngle','maxAzimuthAngle','mouseButtons','touches'])
     defaults[key] = ctl[key];
-  let sheet, saved, move, pending, down, hoverEvent;
+  let source, sheet, saved, move, pending, down, hoverEvent;
   const root = $('section'), error = $('sectionError');
   function fly(p,t,leaving) {
     ctl.enabled = false;
@@ -214,30 +225,38 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     if (pending || saved) return;
     error.hidden = true;
     const token = pending = {};
+    let dir;
     canvas.classList.add('loading');
     try {
-      if (!sheet) {
+      if (!source) {
         const data = await Promise.all([read('section'),read('parts')]);
         if (pending !== token) return;
-        sheet = makeSheet(...data,cam);
-        scene.add(sheet.pivot);
+        source = data;
       }
+      if (state.noTrees || down) return;
+      dir = roadNormal(pts[i],cam.position,lanes);
+      const pit = pitBounds(pts[i],dir,pts);
+      const [drawing,parts] = source;
+      const scale = index.height(i)/drawing.meta.height;
+      sheet = makeSheet(scaledDrawing(drawing,scale),parts,cam,pit);
+      scene.add(sheet.pivot);
+      hover(null);
+      index.cut(i,dir,pit,scene);
     } catch (err) {
+      if (pending !== token) return;
+      index.reset(); sheet?.dispose(); sheet = null;
       console.error(err);
-      if (pending === token) { error.hidden = false; setTimeout(() => error.hidden = true,4000); }
+      error.hidden = false; setTimeout(() => error.hidden = true,4000);
       return;
     } finally {
       if (pending === token) { pending = null; canvas.classList.remove('loading'); }
     }
-    if (state.noTrees || down) return;
-    cancelMotion(); hover(null);
+    cancelMotion();
     saved = { fov:cam.fov, p:cam.position.clone(), t:ctl.target.clone(), mode:state.mode };
     // 남아 있는 이동 관성만 소진
     ctl.enableDamping = false; ctl.update(); ctl.enableDamping = true;
     cam.position.copy(saved.p); ctl.target.copy(saved.t);
     set({mode:'section',selTree:i});
-    index.hide(i);
-    const dir = roadNormal(pts[i],saved.p,lanes);
     const yaw = Math.atan2(dir.x,dir.z);
     const target = sheet.place(pts[i],yaw);
     const distance = sheet.fit();
@@ -279,8 +298,8 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
         move = null;
         if (back) {
           Object.assign(ctl,defaults);
-          root.hidden = true; sheet.pivot.visible = false;
-          index.hide(null);
+          root.hidden = true; sheet.dispose(); sheet = null;
+          index.reset();
           set({mode:saved.mode, selTree:null}); saved = null;
           return;
         }
@@ -330,8 +349,72 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
   return { update, exit };
 }
 
+// 이웃 밑동을 피할 때는 해당 쪽 벽 또는 앞 가장자리만 당긴다.
+function pitBounds(base,dir,pts) {
+  let left = -3, right = 3, depth = 3;
+  for (const p of pts) {
+    if (p===base) continue;
+    const dx = p.x-base.x, dz = p.z-base.z;
+    const x = dx*dir.z-dz*dir.x, z = dx*dir.x+dz*dir.z;
+    if (z<-.4 || z>depth+.4 || x<left-.4 || x>right+.4) continue;
+    if (z>Math.abs(x)) depth = z-.4;
+    else if (x<0) left = x+.4;
+    else right = x-.4;
+  }
+  return {left,right,depth};
+}
+
+// 지반을 넘는 관은 y=0에서 지상 폭과 지하 폭을 연결한다.
+function scaledDrawing(data,s) {
+  const scale = ([x,y]) => [x*s,y*s];
+  const point = p => p[1]>0 ? scale(p) : p;
+  function path(line) {
+    const out = [];
+    function push(p) {
+      const q = out.at(-1);
+      if (!q || q[0]!==p[0] || q[1]!==p[1]) out.push(p);
+    }
+    line.forEach((b,i) => {
+      const a = line[i-1];
+      if (a && (a[1]>0)!==(b[1]>0)) {
+        const edge = [lerp(a[0],b[0],-a[1]/(b[1]-a[1])),0];
+        push(a[1]>0 ? scale(edge) : edge);
+        push(b[1]>0 ? scale(edge) : edge);
+      }
+      push(point(b));
+    });
+    return out;
+  }
+  const map = (obj,fn) => Object.fromEntries(Object.entries(obj).map(([k,v]) => [k,fn(v)]));
+  const groups = map(data.groups,g => ({...g,anchor:point(g.anchor)}));
+  groups.shade.maxIntercept *= s;
+  const [l,,r,t] = data.meta.sheet;
+  return { ...data, groups, scale:s, meta:{...data.meta,sheet:[l*s,-3.2,r*s,t*s]},
+    layers:map(data.layers,lines => lines.map(path)), flows:map(data.flows,lines => lines.map(path)),
+    nozzles:data.nozzles.map(n => ({...n,point:point(n.point)})) };
+}
+
+// 1.6m 단위로 반복하는 지층과 사선
+function soilMap() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5c402c'; g.fillRect(0,0,256,256);
+  g.fillStyle = '#30170750'; g.fillRect(0,62,256,26); g.fillRect(0,189,256,9);
+  g.fillStyle = '#ffcc8c28'; g.fillRect(0,104,256,54); g.fillRect(0,0,256,4);
+  g.strokeStyle = '#fad7ac48'; g.lineWidth = 2;
+  for (let x=-256; x<256; x+=32) {
+    g.moveTo(x,256); g.lineTo(x+256,0);
+  }
+  g.stroke();
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
 // 도면 좌표의 원점은 지반, 회전축은 시트 가운데
-function makeSheet(data, parts, cam) {
+function makeSheet(data, parts, cam, pit) {
   const [left,bottom,right,top] = data.meta.sheet;
   const mid = (bottom+top)/2, width = right-left;
   const pivot = new THREE.Group(), paper = new THREE.Group();
@@ -350,7 +433,7 @@ function makeSheet(data, parts, cam) {
   const tint = new THREE.Color();
   const bg = new THREE.ShaderMaterial({
     ...overlay, side:THREE.DoubleSide,
-    uniforms:{ tint:{value:tint}, ground:{value:-bottom/(top-bottom)} },
+    uniforms:{ tint:{value:tint} },
     vertexShader:`
       varying vec2 st;
       void main() {
@@ -360,19 +443,43 @@ function makeSheet(data, parts, cam) {
     fragmentShader:`
       varying vec2 st;
       uniform vec3 tint;
-      uniform float ground;
       void main() {
         vec2 edge = smoothstep(vec2(0.),vec2(.19,.055),min(st,1.-st));
-        vec3 soil = vec3(.28,.16,.08);
-        gl_FragColor = vec4(mix(tint,soil,.14*(1.-step(ground,st.y))),.60*edge.x*edge.y);
+        gl_FragColor = vec4(tint,.15*edge.x*smoothstep(0.,.055,1.-st.y));
       }`
   });
-  add(new THREE.Mesh(new THREE.PlaneGeometry(width,top-bottom),bg),0).position.y = mid;
-  const groundGeo = new THREE.BufferGeometry().setFromPoints([new V(left*.78,0,0),new V(right*.78,0,0)]);
-  const ground = new THREE.LineBasicMaterial({...overlay,opacity:.75});
-  add(new THREE.Line(groundGeo,ground),2);
+  const sky = add(new THREE.Mesh(new THREE.PlaneGeometry(width,top),bg),0);
+  sky.position.y = top/2;
+  const soil = soilMap(), soilTint = new THREE.Color();
+  const rim = new THREE.Color();
+  const {left:a,right:b,depth:d} = pit;
+  // 전경 도로에 가려지는 지하만 도면과 같은 순서로 합성한다.
+  function earth(x,y,z,w,h,rx,ry,order,opacity=1) {
+    const geo = new THREE.PlaneGeometry(w,h);
+    const uv = geo.attributes.uv;
+    for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*w/1.6,uv.getY(i)*h/1.6);
+    const mat = new THREE.MeshBasicMaterial({...overlay,map:soil,opacity,side:THREE.DoubleSide});
+    mat.color = soilTint;
+    const m = add(new THREE.Mesh(geo,mat),order);
+    m.position.set(x,y,z-.5); m.rotation.set(rx,ry,0);
+  }
+  earth((a+b)/2,bottom,d/2,b-a,d,-Math.PI/2,0,-4);
+  earth(a,bottom/2,d/2,d,-bottom,0,Math.PI/2,-3);
+  earth(b,bottom/2,d/2,d,-bottom,0,-Math.PI/2,-3);
+  const xMin = Math.min(-1.7,a), xMax = Math.max(1.7,b);
+  earth((xMin+xMax)/2,bottom/2,.5,xMax-xMin,-bottom,0,0,-2,.85);
+  function band(coords,size,order) {
+    const geo = new LineSegmentsGeometry().setPositions(coords);
+    const mat = new LineMaterial({...overlay,linewidth:size});
+    mat.color = rim;
+    add(new LineSegments2(geo,mat),order);
+  }
+  band([a,0,-.5,a,0,d-.5, a,0,d-.5,b,0,d-.5, b,0,d-.5,b,0,-.5],3,-1);
+  const span = Math.max(3,width*.39);
+  band([-span,0,0,span,0,0],5,2);
   const [x0,,x1] = data.meta.bounds;
-  const shade = rect((x0+x1)/2,.1,x1-x0,.2,0x020911,0,2);
+  const s = data.scale;
+  const shade = rect((x0+x1)*s/2,.1*s,(x1-x0)*s,.2*s,0x020911,0,2);
   const tank = data.tankWater;
   const water = rect(0,0,tank.x1-tank.x0,1,0x39acfc,.78,2);
   const layers = {}, low = [];
@@ -430,18 +537,20 @@ function makeSheet(data, parts, cam) {
     pivot.rotation.y = yaw;
     pivot.visible = true; weather = null; select(null);
     pivot.position.copy(base); pivot.position.y += mid;
+    pivot.translateZ(.5);
     return pivot.position.clone();
   }
   function fit() {
     const h = Math.max(.5,1-152/innerHeight);
-    return Math.max(16,Math.max((top-bottom)/h,width/(cam.aspect*.94))/(2*Math.tan(29*Math.PI/180)));
+    return Math.max(12,Math.max((top-bottom)/h,Math.max(6,width)/(cam.aspect*.94))/(2*Math.tan(29*Math.PI/180)));
   }
   function update(now,dt,moving) {
     tint.lerpColors(ivory,cloud,clamp(cur.rain,0,1)).lerp(dusk,cur.night);
     for (const [key,line] of Object.entries(layers)) {
-      line.material.color.setHex(ink[key]).lerp(white,.32*cur.night);
+      line.material.color.setHex(ink[key]).lerp(white,.13+.25*cur.night);
     }
-    ground.color.copy(layers.plate.material.color);
+    soilTint.setScalar(1+.55*cur.night);
+    rim.setHex(0x20170f).multiplyScalar(1+.4*cur.night);
     for (const [key,line] of accents) {
       line.material.color.copy(layers[key==='shade' ? 'slab' : key].material.color).lerp(white,.22);
     }
@@ -462,7 +571,17 @@ function makeSheet(data, parts, cam) {
       button.style.transform = 'translate('+((1+p.x)*innerWidth/2)+'px,'+((1-p.y)*innerHeight/2)+'px)';
     }
   }
-  return { pivot,place,fit,select,update };
+  function dispose() {
+    pivot.removeFromParent();
+    pivot.traverse(o => {
+      o.geometry?.dispose();
+      o.material?.uniforms?.sprite?.value.dispose();
+      o.material?.dispose();
+    });
+    soil.dispose();
+    for (const {button} of markers) button.remove();
+  }
+  return { pivot,place,fit,select,update,dispose };
 }
 
 // 선분 길이를 누적해 같은 속도로 이동
@@ -470,7 +589,8 @@ function track(path) {
   const nodes = path.map(([x,y]) => new V(x,y,0)), lengths = [0];
   for (let i=1; i<nodes.length; i++) lengths.push(lengths[i-1]+nodes[i].distanceTo(nodes[i-1]));
   const length = lengths.at(-1);
-  return (d,p) => {
+  return (fraction,p) => {
+    const d = fraction*length;
     if (d<0 || d>length) return false;
     let i=1;
     while (lengths[i]<d) i++;
@@ -531,7 +651,7 @@ function particles(data,add,top) {
     routes.forEach((at,i) => {
       for (let j=0; j<n; j++) {
         const elapsed = t-(j+(.37*i)%1)*period/n;
-        if (elapsed>=0 && at((elapsed%period)*(rain ? 5.5 : 3),p)) emit(p.x,p.y);
+        if (elapsed>=0 && at((elapsed%period)/(rain ? 2.9 : 1.9),p)) emit(p.x,p.y);
       }
     });
     if (!rain) for (const {point:[x,y],dir:[dx,dy]} of data.nozzles) {
@@ -539,7 +659,7 @@ function particles(data,add,top) {
         const elapsed = (t-1.9)/2.6-j/100;
         if (elapsed<0) continue;
         const u = elapsed%1, spread = Math.sin(j*87.3)*.85*u;
-        emit(x+dx*3.3*u-dy*spread,y+dy*3.3*u+dx*spread,u);
+        emit(x+(dx*3.3*u-dy*spread)*data.scale,y+(dy*3.3*u+dx*spread)*data.scale,u);
       }
     }
     geo.setDrawRange(0,count);

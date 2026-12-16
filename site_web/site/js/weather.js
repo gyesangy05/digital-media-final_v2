@@ -140,12 +140,12 @@ export function makeWeather({ scene, renderer, cam, trees, low }) {
     const byName = {};
     model.traverse(o => { if (o.isMesh) (byName[o.name.split('__')[0]] ||= []).push(o); });
     for (const o of [...(byName.ground_road || []), ...(byName.ground_walk || []), ...(byName.ground_terrain || []), ...(byName.ground_curb || []), ...(byName.mark || [])])
-      wetMats.push({ m: o.material, r: o.material.roughness, c: o.material.color.clone() });
+      wetMats.push({ get m() { return o.material; }, r: o.material.roughness, c: o.material.color.clone() });
     const water = (src, kind) => src.map(o => {
       const m = new THREE.Mesh(o.geometry, new THREE.MeshStandardMaterial({ color: kind === 'road' ? '#3c5054' : '#5a5543',
         roughness: 0.06, metalness: 0.15, transparent: true, opacity: kind === 'road' ? 0.8 : 0.9, normalMap: ripple,
         normalScale: new THREE.Vector2(0.25, 0.25), envMapIntensity: 1.2 }));
-      m.userData.kind = kind; m.visible = false; m.renderOrder = 2; scene.add(m); return m;
+      m.userData.sectionGround = true; m.userData.kind = kind; m.visible = false; m.renderOrder = 2; scene.add(m); return m;
     });
     waters = [...water(byName.ground_road || [], 'road'), ...water([...(byName.ground_walk || []), ...(byName.ground_terrain || [])], 'walk')];
     // 균열 데칼: 설치 지점 120m 안, 가로수 14m 안 차도 위 무작위 14곳
@@ -171,6 +171,7 @@ export function makeWeather({ scene, renderer, cam, trees, low }) {
         const s = 8 + Math.random() * 7;
         decals.add(new THREE.Mesh(new DecalGeometry(road, p, new THREE.Euler(-Math.PI / 2, 0, Math.random() * 6.28), new THREE.Vector3(s, s * (.6 + Math.random() * .4), 1.2)), mats[used.length % 3]));
       }
+      for (const m of decals.children) m.userData.sectionGround = true;
       decals.visible = false; scene.add(decals);
     }
   }

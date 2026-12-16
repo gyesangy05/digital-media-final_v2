@@ -13,6 +13,19 @@ export function initUI() {
     if (b.getAttribute('aria-disabled') === 'true') return;
     const k = b.dataset.toggle; set({ [k]: !state[k] });
   });
+  const card = document.getElementById('networkCard'), badge = document.getElementById('networkBadge');
+  let timer;
+  function showCard() {
+    badge.hidden = true; card.hidden = false;
+    timer = setTimeout(() => { card.hidden = true; badge.hidden = false; }, 6000);
+  }
+  badge.onclick = showCard;
+  on((s, patch) => {
+    if (!('weather' in patch)) return;
+    clearTimeout(timer);
+    if (s.weather === 'clear') showCard();
+    else card.hidden = badge.hidden = true;
+  });
   on(render); render(state);
   const info = document.getElementById('info');
   document.getElementById('infoBtn').onclick = () => info.showModal();

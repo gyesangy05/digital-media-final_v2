@@ -18,6 +18,7 @@
 <!-- 아이콘: 24px 선 아이콘, <use href="#i-..."> 로 씀 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
     <symbol id="i-heat" viewBox="0 0 24 24"><path d="M14 14.8V4.5a2 2 0 0 0-4 0v10.3a4 4 0 1 0 4 0z"/><path d="M12 9v8"/></symbol>
     <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 14.5a4 4 0 1 1 1.2-7.8A5 5 0 0 1 17.6 8a3.3 3.3 0 0 1-.6 6.5z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/></symbol>
     <symbol id="i-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
@@ -41,9 +42,18 @@
   <div id="view" aria-label="진흥로 3D 모형. 끌면 둘러보고 휠로 확대합니다."></div>
 
   <div id="section" hidden>
-    <div id="markers"></div>
+    <div id="markers"><span id="hubHint" hidden>관제 나무</span></div>
     <aside id="partCard" hidden aria-live="polite"><strong></strong><p></p></aside>
-    <button class="solo" id="back" aria-keyshortcuts="Escape">← 돌아가기</button>
+    <button class="solo" id="back" aria-keyshortcuts="Escape" aria-label="돌아가기" data-tip="돌아가기 (Esc)"><svg><use href="#i-back"/></svg></button>
+  </div>
+  <div id="network" role="status" aria-live="polite">
+    <div id="networkCard" hidden>
+      <strong>TREE 2.0 네트워크 연결 완료</strong>
+      <p>관제 나무가 깨어나 진흥로 156그루의 TREE 2.0이 하나로 연결되었습니다.<br>저장한 빗물과 그늘을 나무끼리 나누자, 거리의 온도가 목표치까지 내려갔습니다.</p>
+      <p>폭염도 폭우도 걱정 없는 하루 — 연결된 TREE 2.0이 만든 진흥로입니다.</p>
+      <small>날씨 버튼을 누르면 연결 전 2060년의 진흥로로 돌아갑니다.</small>
+    </div>
+    <button id="networkBadge" hidden>TREE 2.0 · 네트워크 연결됨</button>
   </div>
   <p id="sectionError" hidden role="alert">단면을 불러오지 못했습니다. 나무를 다시 선택해 주세요.</p>
   <p class="mark tl">[Forecastree]</p>

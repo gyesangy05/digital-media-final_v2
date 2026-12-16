@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { state, set, cur } from './state.js';
+import { state, set, cur, on } from './state.js';
 
 const $ = id => document.getElementById(id);
 const V = THREE.Vector3;
@@ -142,7 +142,8 @@ function treeIndex(pts, treeSet) {
     mat.opacity = .9;
     mat.emissive?.setHex(0x395668);
   }
-  return { hideSelected, reset, height, pick, highlight, fade, amount };
+  const hub = pts.indexOf(nearest({x:60.9,z:-17.1}));
+  return { hub, hideSelected, reset, height, pick, highlight, fade, amount };
 }
 
 // XZ 평면에서 각 차선 선분으로 투영하고 범위 밖은 끝점으로 제한한다.
@@ -177,6 +178,38 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     defaults[key] = ctl[key];
   let source, sheet, saved, move, pending, down, hoverEvent;
   const root = $('section'), error = $('sectionError');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let linking = false, flash = null;
+  function hint() {
+    $('hubHint').hidden = linking || state.weather === 'clear' || state.selTree !== index.hub;
+  }
+  on((s,patch) => {
+    if (linking && ('weather' in patch || s.noTrees)) {
+      linking = false; flash = null; treeSet.stopWave();
+    }
+    hint();
+  });
+  function finish() {
+    linking = false;
+    set({weather:'clear',time:'day'},reduced.matches);
+  }
+  function egg() {
+    if (linking || state.noTrees || state.weather === 'clear' || index.hub < 0) return;
+    linking = true; down = null; hover(null); hint();
+    if (pending) exit();
+    if (reduced.matches) {
+      if (saved) { exit(); update(performance.now(),0,true); }
+      finish();
+    } else if (saved) {
+      sheet.select(null);
+      if (!move?.leaving) flash = performance.now();
+    } else treeSet.startWave(pts[index.hub],performance.now()/1000);
+  }
+  function tick(now) {
+    if (!linking) return;
+    if (flash !== null && now-flash >= 1000) exit();
+    if (!saved && !treeSet.waving()) finish();
+  }
   function fly(p,t,leaving) {
     ctl.enabled = false;
     // 반대편에서 돌아갈 때도 시선이 중심을 통과하지 않게 회전 보간
@@ -192,7 +225,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     return r.json();
   }
   async function enter(i) {
-    if (pending || saved) return;
+    if (pending || saved || linking) return;
     error.hidden = true;
     const token = pending = {};
     let dir;
@@ -238,7 +271,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     fly(target.clone().addScaledVector(dir,distance),target,false);
   }
   function exit() {
-    pending = null; canvas.classList.remove('loading');
+    flash = null; pending = null; canvas.classList.remove('loading');
     if (!saved || move?.leaving) return;
     if (!move) {
       const p = cam.position.clone();
@@ -249,9 +282,9 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
     fly(saved.p,saved.t,true);
   }
   $('back').onclick = exit;
-  function update(now,dt) {
+  function update(now,dt,instant = false) {
     if (move) {
-      const k = clamp((now-move.start)/1200,0,1), u = k*k*(3-2*k);
+      const k = instant ? 1 : clamp((now-move.start)/(linking && move.leaving ? 1500 : 1200),0,1), u = k*k*(3-2*k);
       const {from,to} = move;
       index.fade(lerp(move.fade,move.leaving ? 0 : 1,u));
       ctl.target.lerpVectors(move.target,move.t,u);
@@ -270,6 +303,7 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
           root.hidden = true; sheet.dispose(); sheet = null;
           index.reset();
           set({mode:saved.mode, selTree:null}); saved = null;
+          if (linking && !instant) treeSet.startWave(pts[index.hub],now/1000);
           return;
         }
         $('markers').hidden = false;
@@ -287,9 +321,10 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
         }
       }
     }
-    sheet.update(now,dt,!!move);
+    sheet.update(now,dt,!!move,flash === null ? null : clamp((now-flash)/1000,0,1));
   }
   function hover(i) {
+    if (linking) i = null;
     index.highlight(i);
     canvas.classList.toggle('pick',i !== null);
   }
@@ -311,11 +346,15 @@ export function makeSection(scene, cam, ctl, canvas, pts, treeSet, lanes, cancel
   canvas.addEventListener('pointerup',e => {
     const start = down; down = null;
     if (!start || start.pointerId !== e.pointerId || Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>6) return;
-    if (saved) { sheet.select(null); return; }
+    if (saved) {
+      sheet.select(null);
+      if (!move && state.selTree === index.hub && sheet.hit(start) && sheet.hit(e)) egg();
+      return;
+    }
     const i = index.pick(e,cam);
     if (i !== null) enter(i);
   });
-  return { update, exit };
+  return { update, exit, egg, tick };
 }
 
 // 지반을 넘는 관은 y=0에서 지상 폭과 지하 폭을 연결한다.
@@ -401,6 +440,7 @@ function makeSheet(data, parts, cam) {
   // 지하 앞면은 나무 중심(z=0), 나머지 면은 뒤쪽(-Z). 바깥 면만 합성한다.
   const soil = soilMap(), soilTint = new THREE.Color(), sideTint = new THREE.Color();
   const half = 3, depth = 2;
+  const faces = [sky];
   function earth(x,y,z,w,h,rx,ry,color) {
     const geo = new THREE.PlaneGeometry(w,h);
     const uv = geo.attributes.uv;
@@ -408,6 +448,7 @@ function makeSheet(data, parts, cam) {
     const mat = new THREE.MeshBasicMaterial({...overlay,map:soil});
     mat.color = color;
     const m = add(new THREE.Mesh(geo,mat),-2);
+    faces.push(m);
     m.position.set(x,y,z); m.rotation.set(rx,ry,0);
   }
   earth(0,bottom/2,0,2*half,-bottom,0,0,soilTint);
@@ -415,6 +456,15 @@ function makeSheet(data, parts, cam) {
     earth(sign*half,bottom/2,-depth/2,depth,-bottom,0,sign*Math.PI/2,sideTint);
   earth(0,bottom,-depth/2,2*half,depth,Math.PI/2,0,sideTint);
 
+  const ray = new THREE.Raycaster();
+  function hit(e) {
+    ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cam);
+    return ray.intersectObjects(faces,false).length > 0;
+  }
+  const ring = add(new THREE.Mesh(new THREE.RingGeometry(.96,1,96),
+    new THREE.MeshBasicMaterial({...overlay,color:0xbaffff,blending:THREE.AdditiveBlending})),6);
+  ring.position.y = mid;
+  ring.visible = false;
   const span = Math.max(half,width*.39);
   const lineGeo = new LineSegmentsGeometry().setPositions([-span,0,0,span,0,0]);
   const lineMat = new LineMaterial({...overlay,linewidth:5});
@@ -424,6 +474,7 @@ function makeSheet(data, parts, cam) {
   const s = data.scale;
   const shade = rect((x0+x1)*s/2,.1*s,(x1-x0)*s,.2*s,0x020911,0,2);
   const tank = data.tankWater;
+  rect((tank.x0+tank.x1)/2,(tank.y0+tank.y1)/2,tank.x1-tank.x0,tank.y1-tank.y0,0xc9ccc8,.97,1);   // 저장소 안 빈 공간(콘크리트), 흙 위에 덮음
   const water = rect(0,0,tank.x1-tank.x0,1,0x39acfc,.78,2);
   rect(0,data.meta.height*s/2,data.meta.trunkWidth*s,data.meta.height*s,ink.trunk,.6,2);   // 줄기 칠 (관 선은 위에 그려짐)
   const layers = {}, low = [];
@@ -488,7 +539,7 @@ function makeSheet(data, parts, cam) {
     const h = Math.max(.5,1-152/innerHeight);
     return Math.max(12,Math.max((top-bottom)/h,Math.max(2*half,width)/(cam.aspect*.94))/(2*Math.tan(29*Math.PI/180)));
   }
-  function update(now,dt,moving) {
+  function update(now,dt,moving,flash) {
     tint.lerpColors(ivory,cloud,clamp(cur.rain,0,1)).lerp(dusk,cur.night);
     for (const [key,line] of Object.entries(layers)) {
       line.material.color.setHex(ink[key]).lerp(white,.13+.25*cur.night);
@@ -499,21 +550,28 @@ function makeSheet(data, parts, cam) {
     for (const [key,line] of accents) {
       line.material.color.copy(layers[key==='shade' ? 'slab' : key].material.color).lerp(white,.22);
     }
-    if (weather !== state.weather || moving) {
+    if (weather !== state.weather || (moving && flash === null)) {
       weather = state.weather; start = now;
       for (const {id,button} of markers) button.classList.toggle('current',parts[id].weather === weather);
     }
-    const t = ((now-start)/1000)%12, rain = weather === 'rain';
-    animate(t,rain);
-    const level = rain ? lerp(.2,.9,clamp((t-2.9)/9,0,1)) : lerp(.9,.3,t/12);
+    ring.visible = flash !== null;
+    if (ring.visible) {
+      ring.scale.setScalar(.1+flash*(top-bottom)*.7);
+      ring.material.opacity = 1-flash;
+    }
+    const t = ((now-start)/1000+3*(flash ?? 0))%12, rain = weather === 'rain';
+    animate(t,rain,weather === 'clear');
+    const level = weather === 'clear' ? .65 : rain ? lerp(.2,.9,clamp((t-2.9)/9,0,1)) : lerp(.9,.3,t/12);
     water.scale.y = (tank.y1-tank.y0)*level;
     water.position.y = tank.y0+water.scale.y/2;
-    shade.material.opacity = rain ? 0 : .12+.78*t/12;
+    shade.material.opacity = weather === 'clear' ? .25 : rain ? 0 : .12+.78*t/12;
     if (moving) return;
     cam.updateMatrixWorld(); pivot.updateMatrixWorld(true);
-    for (const {button,point} of markers) {
+    for (const {id,button,point} of markers) {
       p.copy(point).applyMatrix4(paper.matrixWorld).project(cam);
-      button.style.transform = 'translate('+((1+p.x)*innerWidth/2)+'px,'+((1-p.y)*innerHeight/2)+'px)';
+      const x = (1+p.x)*innerWidth/2, y = (1-p.y)*innerHeight/2;
+      button.style.transform = 'translate('+x+'px,'+y+'px)';
+      if (id === 'store') $('hubHint').style.transform = button.style.transform;
     }
   }
   function dispose() {
@@ -526,7 +584,7 @@ function makeSheet(data, parts, cam) {
     soil.dispose();
     for (const {button} of markers) button.remove();
   }
-  return { pivot,place,fit,select,update,dispose };
+  return { hit,pivot,place,fit,select,update,dispose };
 }
 
 // 선분 길이를 누적해 같은 속도로 이동
@@ -588,7 +646,9 @@ function particles(data,add,top) {
   function emit(x,y,life=-1) {
     pos.setXYZ(count,x,y,0); age.setX(count++,life);
   }
-  return (t,rain) => {
+  return (t,rain,clear) => {
+    dots.visible = !clear;
+    if (clear) return;
     count = 0;
     uniforms.tint.value.setHex(rain ? 0x1263e6 : 0x45ceff).multiplyScalar(1+cur.night);
     const routes = rain ? paths : pipes;

@@ -96,15 +96,31 @@ dialog form button{background:var(--ink);color:#fff;border-radius:999px;padding:
 .detail #view canvas:active{cursor:grabbing}
 #view canvas.pick{cursor:pointer}
 #view canvas.loading{cursor:progress}
-#back,#sectionError{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:auto;padding:0 20px;font-size:14px}
-#sectionError{background:var(--ink);color:white;bottom:76px;padding:10px;border-radius:12px}
-#markers button{position:absolute;top:0;left:0;translate:-50% -50%;min-width:36px;height:36px;padding:0 8px;background:#171d25ed;
-  color:#edf2f7;border:1px solid #ffffff85;border-radius:25px;font-size:19px;box-shadow:0 2px 8px #0004}
-#markers .branch{font-size:12px}
-#markers button.current{color:#8ee4ff;border-color:currentColor;box-shadow:0 0 0 4px #80dfff24}
-#markers button:hover,#markers button[aria-pressed=true]{background:#f6f6f2;color:#121921;border-color:#fff}
+#back,#sectionError{position:absolute;bottom:16px;left:50%;transform:translateX(-50%)}
+#back::after{top:auto;bottom:calc(100% + 10px)}
+#back:hover{background:#333}
+#sectionError{background:var(--ink);color:white;bottom:76px;padding:10px;border-radius:12px;font-size:14px}
+#markers button{position:absolute;top:0;left:0;translate:-50% -50%;width:44px;height:44px;background:transparent;
+  color:#141c25;font-size:25px;font-weight:500;line-height:1;-webkit-text-stroke:3px white;paint-order:stroke fill}
+#markers button.current{color:#005695;font-weight:700}
+#markers button:hover,#markers button[aria-pressed=true]{color:#a22c0f;font-weight:900}
+#hubHint{position:absolute;top:0;left:24px;translate:0 -50%;white-space:nowrap;pointer-events:none;
+  background:var(--ink);color:white;border-radius:999px;padding:4px 9px;font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+  #hubHint{animation:hint 1s ease-in-out infinite alternate}
+  @keyframes hint{to{opacity:.55}}
+}
+#network{position:absolute;top:80px;left:50%;transform:translateX(-50%);width:min(440px,92vw);text-align:center;pointer-events:none}
+#networkCard,#networkBadge{background:var(--ink);color:white;box-shadow:0 4px 18px #0003;pointer-events:auto}
+#networkCard{border-radius:20px;text-align:left;padding:18px 22px;word-break:keep-all;font-size:14px;max-height:calc(100dvh - 172px);overflow:auto}
+#networkCard strong{font-size:18px}
+#networkCard p{margin:10px 0}
+#networkCard small{color:#ccc}
+#networkBadge{border-radius:999px;padding:0 16px;min-height:44px;font-size:13px}
+.detail #network{top:auto;bottom:68px}
+.detail #networkBadge{min-height:36px}
 #partCard{position:absolute;right:6%;top:50%;transform:translateY(-50%);width:min(280px,30vw);padding:16px 18px;
-  background:#151b23f5;color:#fff;border-radius:16px;box-shadow:0 6px 24px #0003;pointer-events:none;word-break:keep-all}
+  background:#151b23f5;color:#fff;border-radius:16px;box-shadow:0 6px 24px #0003;pointer-events:auto;word-break:keep-all}
 #partCard p{margin:6px 0 0;font-size:14px;color:#d4dee7;line-height:1.65}
 @media(max-width:820px){
   #partCard{top:66px;right:50%;transform:translateX(50%);width:min(360px,94vw);padding:10px 14px;font-size:14px}

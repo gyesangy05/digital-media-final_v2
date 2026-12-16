@@ -197,6 +197,7 @@ renderer.setAnimationLoop(now => {
     cam.position.lerpVectors(tween.p0, tween.p, e); ctl.target.lerpVectors(tween.t0, tween.t, e);
     if (k === 1) tween = null;
   }
+  section.tick(now);
   if (state.mode === 'section') section.update(now, dt);
   else if (!introOn) { if (!tween) glide(dt); else zoomLeft = 0; ctl.update(); if (!tween) clampTarget(dt); }
   const c = step(now), t = now / 1000;
@@ -215,6 +216,9 @@ renderer.setAnimationLoop(now => {
   }
 });
 window.addEventListener('keydown', e => {
+  if (e.code === 'KeyE' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !introOn &&
+      !document.getElementById('info').open && !e.target.isContentEditable &&
+      !e.target.closest('input,textarea,select,[role="textbox"]')) section.egg();
   if (e.key === 'Escape' && !document.getElementById('info').open) { tween = null; section.exit(); }
   if (state.mode === 'section') return;
   if (e.code === 'Space' && !e.target.closest('button,input')) { e.preventDefault(); set({ traffic: !state.traffic }); }   // F7.1

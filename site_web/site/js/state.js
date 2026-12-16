@@ -5,10 +5,15 @@ export const state = { weather: 'heat', time: 'day', noTrees: false, treeLights:
   traffic: true, sound: false, mode: 'air', selTree: null };   // air | section
 const subs = [];
 export const on = f => subs.push(f);
-export function set(patch) {
+export function set(patch, instant = false) {
   if (patch.time === 'night' && state.time !== 'night') patch.treeLights = true;   // F3.6
+  const clear = state.weather === 'clear' || patch.weather === 'clear';
   Object.assign(state, patch);
-  retarget();
+  if (Object.keys(patch).some(k => ['weather','time','treeLights','noTrees'].includes(k))) {
+    retarget();
+    quick = clear;
+    if (instant) { from = clone(to); step(t0); }
+  }
   subs.forEach(f => f(state, patch));
 }
 
@@ -16,6 +21,16 @@ const C = h => new THREE.Color(h);
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
 // sunDir: 해(밤에는 달) 방향
 const PRESETS = {
+  clear: {
+    day:   { skyTop: C('#439ef2'), skyBot: C('#e0f5ff'), sunColor: C('#ffffff'), sunI: 2.65, sunDir: V(-0.45, 0.85, 0.3),
+             hemiSky: C('#e3f3ff'), hemiGround: C('#a59b86'), hemiI: 1.25, fogColor: C('#d8efff'), fogNear: 320, fogFar: 1200,
+             exposure: 1, sat: 1, tint: C('#ffffff'), contrast: 1, bright: 0, vignette: 0.12,
+             haze: 0, rain: 0, roadWater: 0, walkWater: 0, wet: 0, crack: 0, spray: 0, night: 0 },
+    night: { skyTop: C('#071331'), skyBot: C('#233c68'), sunColor: C('#adcbff'), sunI: 0.55, sunDir: V(0.3, 0.8, -0.2),
+             hemiSky: C('#657fa6'), hemiGround: C('#35374a'), hemiI: 1.8, fogColor: C('#233655'), fogNear: 220, fogFar: 950,
+             exposure: 1.1, sat: 1, tint: C('#ffffff'), contrast: 1, bright: 0, vignette: 0.22,
+             haze: 0, rain: 0, roadWater: 0, walkWater: 0, wet: 0, crack: 0, spray: 0, night: 1 },
+  },
   heat: {
     day:   { skyTop: C('#e39a52'), skyBot: C('#f7dcae'), sunColor: C('#ffd49a'), sunI: 3.4, sunDir: V(-0.45, 0.85, 0.3),
              hemiSky: C('#ffe3bd'), hemiGround: C('#9a7a5a'), hemiI: 1.0, fogColor: C('#f0c896'), fogNear: 140, fogFar: 750,
@@ -44,6 +59,8 @@ const NOTREE = {
 };
 // 차·사람 (SPEC §7). gather: 60%가 가로수 그늘로 모이는 정도, sink: 잠김(m)
 const TRAFFIC = {
+  clear: { day:   { carSpeed: 1, sink: 0, people: 1, umbrella: 0, gather: 0, walkSpeed: 1 },
+           night: { carSpeed: 1, sink: 0, people: 0.6, umbrella: 0, gather: 0, walkSpeed: 1 } },
   heat: { day:   { carSpeed: 1, sink: 0, people: 1, umbrella: 0, gather: 1, walkSpeed: 1 },
           night: { carSpeed: 1, sink: 0, people: 0.6, umbrella: 0, gather: 0, walkSpeed: 1 } },
   rain: { day:   { carSpeed: 0.5, sink: 0, people: 0.4, umbrella: 1, gather: 0, walkSpeed: 0.9 },
@@ -66,12 +83,12 @@ export function goal(s = state) {
 
 const clone = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.clone ? v.clone() : v]));
 export const cur = clone(goal());
-let from = clone(cur), to = clone(cur), t0 = 0;
+let quick = false, from = clone(cur), to = clone(cur), t0 = 0;
 function retarget() { from = clone(cur); to = goal(); t0 = performance.now(); }
 
 export function step(now) {
   for (const k in to) {
-    const d = (DUR[k] || BASE) * 1000, x = Math.min(1, (now - t0) / d), e = x * x * (3 - 2 * x);
+    const d = (quick ? BASE : DUR[k] || BASE) * 1000, x = Math.max(0, Math.min(1, (now - t0) / d)), e = x * x * (3 - 2 * x);
     const a = from[k], b = to[k];
     if (b.isColor) cur[k].lerpColors(a, b, e);
     else if (b.isVector3) cur[k].lerpVectors(a, b, e).normalize();

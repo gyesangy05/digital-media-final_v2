@@ -41,6 +41,28 @@ export function makeTrees(scene, pts, treeGltf) {
   const beam = new THREE.CylinderGeometry(1.5, 0.35, 6, 20, 1, true);
   const glow = inst(disc, glowMat, 0.06), cone = inst(beam, beamMat, 3.05);
   glow.renderOrder = cone.renderOrder = 5;
+  // 야간 조명과 별개로 같은 원판에 연결 빛을 더한다.
+  const pulse = inst(disc, new THREE.MeshBasicMaterial({ ...add, map:glowTex, toneMapped:false }), 0.08);
+  pulse.visible = false; pulse.renderOrder = 6;
+  const light = new THREE.Color();
+  let wave;
+  function startWave(origin, now) {
+    const dist = p => (p.x-origin.x)**2 + (p.z-origin.z)**2;
+    const order = pts.map((p,i) => i).sort((a,b) => dist(pts[a])-dist(pts[b]));
+    wave = { order, now };
+  }
+  function updateWave(t) {
+    if (!wave) return;
+    const age = t-wave.now;
+    pulse.visible = age < (pts.length-1)*.03+.55;
+    if (!pulse.visible) { wave = null; return; }
+    wave.order.forEach((i,j) => {
+      const u = (age-j*.03)/.55;
+      const k = u>0 && u<1 ? Math.sin(Math.PI*u) : 0;
+      pulse.setColorAt(i,light.setRGB(1.6*k,5*k,4*k));
+    });
+    pulse.instanceColor.needsUpdate = true;
+  }
   const spots = Array.from({ length: 4 }, () => {
     const s = new THREE.SpotLight(WARM, 0, 16, 0.75, 0.7, 1.5); scene.add(s, s.target); return s;
   });
@@ -58,6 +80,7 @@ export function makeTrees(scene, pts, treeGltf) {
     for (const m of [glow, cone]) { m.setMatrixAt(i, m4.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }
   }
   function update(c, t, target) {
+    updateWave(t);
     group.visible = c.treesOn > 0.5;
     glowMat.opacity = 0.75 * c.lights; beamMat.opacity = 0.035 * c.lights;
     glow.visible = cone.visible = c.lights > 0.01;
@@ -68,5 +91,5 @@ export function makeTrees(scene, pts, treeGltf) {
     }
     for (const s of spots) { s.intensity = 60 * c.lights * (group.visible ? 1 : 0); }   // visible을 바꾸면 셰이더가 다시 컴파일되므로 세기만 조절
   }
-  return { group, update, hide };
+  return { group, update, hide, startWave, stopWave: () => { wave = null; pulse.visible = false; }, waving: () => !!wave };
 }

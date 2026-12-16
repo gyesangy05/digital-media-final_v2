@@ -18,7 +18,12 @@ export function makeTrees(scene, pts, treeGltf) {
     pts.forEach((p, i) => mesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y + h, p.z)));
     group.add(mesh); return mesh;
   };
-  if (treeGltf) treeGltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; group.add(o.clone()); } });   // 재질은 Rhino 그대로 (판 = 반투명 초록)
+  if (treeGltf) treeGltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.name.startsWith('tree_slab')) o.material.opacity = 0.65;           // Rhino 판(0.5)보다 조금 진하게
+    if (o.name.startsWith('tree_struct')) o.position.y += 0.05;              // 고리·가지 무늬를 판 아래(2.5cm)에서 위로: 초록 판에 덮여 줄기와 다른 색으로 보이지 않게
+    o.castShadow = o.receiveShadow = true; group.add(o.clone());
+  });
   else for (const [geo, col, h] of parts) {
     const m = inst(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.7, side: THREE.DoubleSide }), h);
     m.castShadow = m.receiveShadow = true;

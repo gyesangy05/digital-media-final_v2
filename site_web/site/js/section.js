@@ -348,19 +348,13 @@ function scaledDrawing(data,s) {
     nozzles:data.nozzles.map(n => ({...n,point:point(n.point)})) };
 }
 
-// 1.6m 단위로 반복하는 지층과 사선
+// 흙색 단색 + 가로 지층선 2줄 (세로 한 장 = 지하 깊이 3.2m)
 function soilMap() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
   g.fillStyle = '#5c402c'; g.fillRect(0,0,256,256);
-  g.fillStyle = '#30170750'; g.fillRect(0,62,256,26); g.fillRect(0,189,256,9);
-  g.fillStyle = '#ffcc8c28'; g.fillRect(0,104,256,54); g.fillRect(0,0,256,4);
-  g.strokeStyle = '#fad7ac48'; g.lineWidth = 2;
-  for (let x=-256; x<256; x+=32) {
-    g.moveTo(x,256); g.lineTo(x+256,0);
-  }
-  g.stroke();
+  g.fillStyle = '#3a2618'; g.fillRect(0,84,256,3); g.fillRect(0,170,256,3);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -410,7 +404,7 @@ function makeSheet(data, parts, cam) {
   function earth(x,y,z,w,h,rx,ry,color) {
     const geo = new THREE.PlaneGeometry(w,h);
     const uv = geo.attributes.uv;
-    for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*w/1.6,uv.getY(i)*h/1.6);
+    for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)*w/1.6,uv.getY(i)*h/3.2);
     const mat = new THREE.MeshBasicMaterial({...overlay,map:soil});
     mat.color = color;
     const m = add(new THREE.Mesh(geo,mat),-2);
@@ -431,6 +425,7 @@ function makeSheet(data, parts, cam) {
   const shade = rect((x0+x1)*s/2,.1*s,(x1-x0)*s,.2*s,0x020911,0,2);
   const tank = data.tankWater;
   const water = rect(0,0,tank.x1-tank.x0,1,0x39acfc,.78,2);
+  rect(0,data.meta.height*s/2,data.meta.trunkWidth*s,data.meta.height*s,ink.trunk,.6,2);   // 줄기 칠 (관 선은 위에 그려짐)
   const layers = {}, low = [];
   for (const [key,lines] of Object.entries(data.layers)) {
     const coords = [];
@@ -472,9 +467,10 @@ function makeSheet(data, parts, cam) {
     else data.groups[active].layers.forEach(accent);
   }
   for (const [id,part] of Object.entries(parts)) {
+    if (id === 'branch') continue;                 // 지지구조 표시는 뺌
     const button = document.createElement('button');
     button.className = id; button.setAttribute('aria-label',part.name);
-    button.textContent = id === 'branch' ? '지지구조' : part.name[0];
+    button.textContent = part.name[0];
     button.onclick = () => select(id);
     $('markers').append(button);
     markers.push({id,button,point:new V(...data.groups[id].anchor,0)});
